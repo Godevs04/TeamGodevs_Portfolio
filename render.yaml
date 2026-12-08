@@ -1,5 +1,11 @@
 # Render Blueprint — deploy the Express API.
 # Dashboard: New → Blueprint → connect this repo, or create a Web Service manually with Root Directory = api.
+#
+# Manual settings (must match):
+#   Root Directory : api
+#   Build Command  : npm install && npm run build
+#   Start Command  : npm start
+#   Health Check   : /health
 services:
   - type: web
     name: teamgodevs-api
@@ -7,6 +13,7 @@ services:
     plan: free
     rootDir: api
     region: singapore
+    nodeVersion: "20.19.0"
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /health
@@ -14,14 +21,13 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: "10000"
+      # Do NOT set PORT yourself — Render injects it. The app reads process.env.PORT.
       - key: TRUST_PROXY
         value: "1"
       - key: API_DOCS_ENABLED
         value: "false"
       - key: MONGODB_DB_NAME
-        value: teamgodevs
+        value: teamgodevs-prod
       - key: PAYMENT_MAX_AMOUNT_INR
         value: "500000"
       - key: CONTACT_RATE_LIMIT_HOUR

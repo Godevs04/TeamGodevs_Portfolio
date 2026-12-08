@@ -15,13 +15,14 @@ async function main() {
     console.warn('RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET not set — payment endpoints will return 503.');
   }
 
+  // Bind 0.0.0.0 so Render's port scanner (and other hosts) can reach the process.
   // Express 5 invokes this callback with bind errors (e.g. EADDRINUSE) as well as on success.
-  const server = createApp().listen(env.port, (error?: Error) => {
+  const server = createApp().listen(env.port, '0.0.0.0', (error?: Error) => {
     if (error) {
       console.error(`Could not start API on port ${env.port}:`, error.message);
       process.exit(1);
     }
-    console.info(`TeamGoDevs API listening on http://localhost:${env.port} (${env.nodeEnv})`);
+    console.info(`TeamGoDevs API listening on http://0.0.0.0:${env.port} (${env.nodeEnv})`);
   });
 
   const shutdown = (signal: string) => {
