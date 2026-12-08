@@ -1,9 +1,10 @@
 # Render Blueprint — deploy the Express API.
 # Dashboard: New → Blueprint → connect this repo, or create a Web Service manually with Root Directory = api.
 #
-# Manual settings (must match):
+# Manual settings (must match — Render ignores this file for an existing service
+# unless you sync a Blueprint; update the dashboard if Build Command still says "yarn"):
 #   Root Directory : api
-#   Build Command  : npm install && npm run build
+#   Build Command  : npm run render:build
 #   Start Command  : npm start
 #   Health Check   : /health
 services:
@@ -13,8 +14,8 @@ services:
     plan: free
     rootDir: api
     region: singapore
-    nodeVersion: "20.19.0"
-    buildCommand: npm install && npm run build
+    nodeVersion: "22.14.0"
+    buildCommand: npm run render:build
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
