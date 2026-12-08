@@ -28,6 +28,12 @@ import type {
   VerifyPaymentInput,
 } from '../validators/payment.schema.js';
 import { sendEmails } from './email.service.js';
+import {
+  assertReferralAvailable,
+  claimReferralSlot,
+  getOfferAvailability,
+  releaseReferralSlot,
+} from './offer.service.js';
 
 export type CreateOrderResult = {
   order_id: string;
@@ -122,11 +128,14 @@ function applyReferral(subtotalPaise: number, rawCode: string | undefined): {
 }
 
 /** Preview a referral discount without creating an order. */
-export function validateReferral(input: ValidateReferralInput) {
+export async function validateReferral(input: ValidateReferralInput) {
   const referral = resolveReferral(input.code);
   if (!referral) {
     throw new HttpError(400, 'That referral code is not valid. Check the spelling and try again.');
   }
+
+  await assertReferralAvailable(referral);
+  const offer = referral.limit ? await getOfferAvailability(referral.code) : null;
 
   let subtotal: number | null = null;
   if (input.purpose === 'student-project' && input.itemId) {
@@ -136,11 +145,19 @@ export function validateReferral(input: ValidateReferralInput) {
     subtotal = input.amount;
   }
 
+  const base = {
+    ok: true as const,
+    code: referral.code,
+    label: referral.label,
+    headline: referral.headline,
+    limit: offer?.limit ?? referral.limit,
+    used: offer?.used ?? null,
+    remaining: offer?.remaining ?? null,
+  };
+
   if (subtotal === null) {
     return {
-      ok: true as const,
-      code: referral.code,
-      label: referral.label,
+      ...base,
       discount: referral.discountPaise,
       discount_inr: referral.discountInr,
       subtotal: null,
@@ -155,9 +172,7 @@ export function validateReferral(input: ValidateReferralInput) {
   }
 
   return {
-    ok: true as const,
-    code: referral.code,
-    label: referral.label,
+    ...base,
     discount,
     discount_inr: Math.round(discount / 100),
     subtotal,
@@ -177,6 +192,10 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
       400,
       `Online payments are limited to ${formatMinorAmount(env.paymentMaxAmountInr * 100, input.currency)}. Please contact us for larger payments.`
     );
+  }
+
+  if (referral) {
+    await claimReferralSlot(referral);
   }
 
   const receipt = input.receipt || generateReceipt();
@@ -201,6 +220,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
       },
     });
   } catch (error) {
+    await releaseReferralSlot(referral?.code);
     throw toHttpError(error);
   }
 
@@ -385,7 +405,7 @@ export async function verifyPayment(input: VerifyPaymentInput): Promise<{ order_
 export async function recordPaymentFailure(input: PaymentFailureInput): Promise<void> {
   if (!isDatabaseReady()) return;
 
-  await Order.updateOne(
+  const previous = await Order.findOneAndUpdate(
     { razorpayOrderId: input.razorpay_order_id, status: { $ne: 'paid' } },
     {
       $set: {
@@ -399,8 +419,14 @@ export async function recordPaymentFailure(input: PaymentFailureInput): Promise<
           step: input.step ?? null,
         },
       },
-    }
+    },
+    { returnDocument: 'before' }
   );
+
+  // Free a limited-offer slot only the first time an unpaid order flips to failed.
+  if (previous && previous.status !== 'failed') {
+    await releaseReferralSlot(previous.referralCode);
+  }
 }
 
 export async function getOrderStatus(orderId: string) {

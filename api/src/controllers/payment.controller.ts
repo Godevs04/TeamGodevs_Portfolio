@@ -23,7 +23,7 @@ export async function createOrderHandler(req: Request, res: Response) {
 
 export async function validateReferralHandler(req: Request, res: Response) {
   const input = validateReferralSchema.parse(req.body);
-  const result = validateReferral(input);
+  const result = await validateReferral(input);
   res.status(200).json(result);
 }
 

@@ -52,10 +52,30 @@ export type ValidateReferralResponse = {
   ok: true;
   code: string;
   label: string;
+  headline: string | null;
   discount: number;
   discount_inr: number;
   subtotal: number | null;
   amount: number | null;
+  limit: number | null;
+  used: number | null;
+  remaining: number | null;
+};
+
+export type LaunchOffer = {
+  code: string;
+  label: string;
+  discount_inr: number;
+  headline: string | null;
+  limit: number;
+  used: number;
+  remaining: number;
+  available: boolean;
+};
+
+export type LaunchOffersResponse = {
+  ok: true;
+  offers: LaunchOffer[];
 };
 
 export const createPaymentOrder = (payload: CreateOrderRequest) =>
@@ -66,6 +86,8 @@ export const verifyPayment = (payload: RazorpaySuccessResponse) =>
 
 export const validateReferralCode = (payload: ValidateReferralRequest) =>
   apiRequest<ValidateReferralResponse>('/api/validate-referral', { method: 'POST', json: payload });
+
+export const fetchLaunchOffers = () => apiRequest<LaunchOffersResponse>('/api/offers');
 
 /** Best-effort — failures are also captured by the Razorpay webhook. */
 export function reportPaymentFailure(orderId: string, failure: RazorpayFailureResponse['error']) {
