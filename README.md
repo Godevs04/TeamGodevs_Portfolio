@@ -97,6 +97,7 @@ Explore the full Work section on the live site.
 | GET | `/openapi.json` | OpenAPI 3.1 spec (import into Postman / Insomnia) |
 | GET | `/api/geo` | Visitor country → pricing region |
 | POST | `/api/contact` | Contact form (saved to MongoDB + emails) |
+| POST | `/api/validate-referral` | Validate a GoDevs referral / discount code |
 | POST | `/api/create-order` | Create a Razorpay order |
 | POST | `/api/verify-payment` | Verify checkout signature, mark order paid |
 | POST | `/api/payment-failed` | Record a failed payment attempt |
@@ -133,13 +134,32 @@ Other web scripts (`npm --prefix web run …`): `build`, `preview`, `lint`, `seo
   After adding or re-pricing projects in `web/src/components/student-projects/data.ts`, run
   `npm --prefix api run catalog:sync` to regenerate `api/src/constants/student-projects.json`.
 - `/payment?amount=5000&for=Invoice%20INV-1042` — shareable custom-amount payment link.
+- `/payment?project=<id>&ref=GODEVS299` — pre-fills a referral code.
+
+#### Referral codes (instant discount, server-validated)
+
+| Code | Discount |
+|------|----------|
+| `GODEVS299` | ₹299 |
+| `TEAMGO399` | ₹399 |
+| `GOBUILD449` | ₹449 |
+| `GOCODE349` | ₹349 |
+| `GOSTUDY499` | ₹499 |
+
+Codes live only in `api/src/constants/referrals.ts`. Ask when you need more.
 
 ### Deployment
 
-- **web** → Vercel with Root Directory `web`. Set `VITE_API_URL` to the API origin.
-- **api** → any Node 20+ host (Render, Railway, Fly, VPS): `npm run build && npm start`.
-  Add the web origin to `CORS_ORIGINS`, and register `https://<api-host>/api/webhooks/razorpay`
-  in Razorpay Dashboard → Webhooks with the same secret as `RAZORPAY_WEBHOOK_SECRET`.
+- **web** → Vercel with Root Directory `web`. Copy values from `web/.env.prod` into Vercel env vars
+  (`VITE_API_URL`, `VITE_RAZORPAY_KEY_ID`, analytics flags).
+- **api** → Render (see root `render.yaml`, Root Directory `api`).
+  1. Create a Web Service (or Blueprint from `render.yaml`).
+  2. Paste secrets from `api/.env.prod` into Render → Environment
+     (`MONGODB_URI`, Razorpay live keys, `RESEND_API_KEY`, `CORS_ORIGINS`).
+  3. Health check path: `/health`.
+  4. After the service URL is live, set Vercel `VITE_API_URL` to that origin and redeploy web.
+  5. Register `https://<api-host>/api/webhooks/razorpay` in Razorpay Dashboard → Webhooks
+     with the same secret as `RAZORPAY_WEBHOOK_SECRET`.
 
 ---
 

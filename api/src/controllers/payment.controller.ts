@@ -4,12 +4,14 @@ import {
   getOrderStatus,
   handleRazorpayWebhook,
   recordPaymentFailure,
+  validateReferral,
   verifyPayment,
 } from '../services/payment.service.js';
 import { headerValue, extractRequestMeta } from '../utils/request-meta.js';
 import {
   createOrderSchema,
   paymentFailureSchema,
+  validateReferralSchema,
   verifyPaymentSchema,
 } from '../validators/payment.schema.js';
 
@@ -17,6 +19,12 @@ export async function createOrderHandler(req: Request, res: Response) {
   const input = createOrderSchema.parse(req.body);
   const order = await createOrder(input, extractRequestMeta(req));
   res.status(201).json({ ok: true, ...order });
+}
+
+export async function validateReferralHandler(req: Request, res: Response) {
+  const input = validateReferralSchema.parse(req.body);
+  const result = validateReferral(input);
+  res.status(200).json(result);
 }
 
 export async function verifyPaymentHandler(req: Request, res: Response) {

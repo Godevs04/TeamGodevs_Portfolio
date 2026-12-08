@@ -35,6 +35,8 @@ export const createOrderSchema = z
     item: itemSchema.optional(),
     customer: customerSchema,
     notes: z.string().trim().max(500).optional(),
+    /** Instant-discount referral code (validated server-side). */
+    referralCode: z.string().trim().max(40).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.purpose === 'student-project') {
@@ -60,6 +62,16 @@ export const createOrderSchema = z
   });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+
+export const validateReferralSchema = z.object({
+  code: z.string().trim().min(1, 'Referral code is required').max(40),
+  /** Optional context so the UI can preview the discounted total. */
+  purpose: z.enum(PAYMENT_PURPOSES).optional(),
+  amount: z.coerce.number().int().positive().optional(),
+  itemId: z.string().trim().max(120).optional(),
+});
+
+export type ValidateReferralInput = z.infer<typeof validateReferralSchema>;
 
 export const verifyPaymentSchema = z.object({
   razorpay_order_id: z.string({ required_error: 'razorpay_order_id is required' }).trim().min(1, 'razorpay_order_id is required'),

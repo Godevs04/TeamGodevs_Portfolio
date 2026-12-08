@@ -11,6 +11,7 @@ import {
   findStudentProject,
   type PaymentPurpose,
 } from '../constants/catalog.js';
+import { resolveReferral, type AppliedReferral } from '../constants/referrals.js';
 import { Order, type OrderDoc } from '../models/Order.js';
 import {
   buildPaymentReceiptEmailHtml,
@@ -23,6 +24,7 @@ import type { VisitorMeta } from '../utils/request-meta.js';
 import type {
   CreateOrderInput,
   PaymentFailureInput,
+  ValidateReferralInput,
   VerifyPaymentInput,
 } from '../validators/payment.schema.js';
 import { sendEmails } from './email.service.js';
@@ -33,6 +35,9 @@ export type CreateOrderResult = {
   currency: string;
   receipt: string;
   key_id: string;
+  subtotal: number;
+  discount: number;
+  referral_code: string | null;
 };
 
 type ResolvedItem = {
@@ -93,13 +98,81 @@ function toHttpError(error: unknown): HttpError {
   return new HttpError(500, 'Unable to start the payment right now. Please try again in a moment.');
 }
 
+function applyReferral(subtotalPaise: number, rawCode: string | undefined): {
+  amount: number;
+  discount: number;
+  referral: AppliedReferral | null;
+} {
+  if (!rawCode?.trim()) {
+    return { amount: subtotalPaise, discount: 0, referral: null };
+  }
+
+  const referral = resolveReferral(rawCode);
+  if (!referral) {
+    throw new HttpError(400, 'That referral code is not valid. Check the spelling and try again.');
+  }
+
+  const amount = Math.max(MIN_ORDER_AMOUNT_PAISE, subtotalPaise - referral.discountPaise);
+  const discount = subtotalPaise - amount;
+  if (discount <= 0) {
+    throw new HttpError(400, 'This referral code cannot be applied to this amount.');
+  }
+
+  return { amount, discount, referral };
+}
+
+/** Preview a referral discount without creating an order. */
+export function validateReferral(input: ValidateReferralInput) {
+  const referral = resolveReferral(input.code);
+  if (!referral) {
+    throw new HttpError(400, 'That referral code is not valid. Check the spelling and try again.');
+  }
+
+  let subtotal: number | null = null;
+  if (input.purpose === 'student-project' && input.itemId) {
+    const project = findStudentProject(input.itemId);
+    if (project) subtotal = STUDENT_PROJECT_PRICE_TIERS[project.tier] * 100;
+  } else if (input.amount !== undefined) {
+    subtotal = input.amount;
+  }
+
+  if (subtotal === null) {
+    return {
+      ok: true as const,
+      code: referral.code,
+      label: referral.label,
+      discount: referral.discountPaise,
+      discount_inr: referral.discountInr,
+      subtotal: null,
+      amount: null,
+    };
+  }
+
+  const amount = Math.max(MIN_ORDER_AMOUNT_PAISE, subtotal - referral.discountPaise);
+  const discount = subtotal - amount;
+  if (discount <= 0) {
+    throw new HttpError(400, 'This referral code cannot be applied to this amount.');
+  }
+
+  return {
+    ok: true as const,
+    code: referral.code,
+    label: referral.label,
+    discount,
+    discount_inr: Math.round(discount / 100),
+    subtotal,
+    amount,
+  };
+}
+
 export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): Promise<CreateOrderResult> {
   const item = resolveItem(input);
+  const { amount, discount, referral } = applyReferral(item.amount, input.referralCode);
 
   if (item.amount < MIN_ORDER_AMOUNT_PAISE) {
     throw new HttpError(400, 'Minimum payment amount is ₹1 (100 paise).');
   }
-  if (item.amount > env.paymentMaxAmountInr * 100) {
+  if (amount > env.paymentMaxAmountInr * 100) {
     throw new HttpError(
       400,
       `Online payments are limited to ${formatMinorAmount(env.paymentMaxAmountInr * 100, input.currency)}. Please contact us for larger payments.`
@@ -112,7 +185,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
   let razorpayOrder: Orders.RazorpayOrder;
   try {
     razorpayOrder = await razorpay.orders.create({
-      amount: item.amount,
+      amount,
       currency: input.currency,
       receipt,
       notes: {
@@ -123,6 +196,8 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         customer_name: note(input.customer.name),
         customer_email: note(input.customer.email),
         customer_phone: note(input.customer.phone),
+        referral_code: note(referral?.code),
+        discount_paise: note(String(discount)),
       },
     });
   } catch (error) {
@@ -133,7 +208,10 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     try {
       await Order.create({
         razorpayOrderId: razorpayOrder.id,
-        amount: item.amount,
+        amount,
+        subtotal: item.amount,
+        discountPaise: discount,
+        referralCode: referral?.code ?? null,
         currency: input.currency,
         receipt,
         purpose: input.purpose,
@@ -162,6 +240,9 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     currency: razorpayOrder.currency,
     receipt,
     key_id: env.razorpayKeyId as string,
+    subtotal: item.amount,
+    discount,
+    referral_code: referral?.code ?? null,
   };
 }
 

@@ -1,0 +1,46 @@
+# Render Blueprint — deploy the Express API.
+# Dashboard: New → Blueprint → connect this repo, or create a Web Service manually with Root Directory = api.
+services:
+  - type: web
+    name: teamgodevs-api
+    runtime: node
+    plan: free
+    rootDir: api
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: API_DOCS_ENABLED
+        value: "false"
+      - key: MONGODB_DB_NAME
+        value: teamgodevs
+      - key: PAYMENT_MAX_AMOUNT_INR
+        value: "500000"
+      - key: CONTACT_RATE_LIMIT_HOUR
+        value: "3"
+      - key: CONTACT_RATE_LIMIT_DAY
+        value: "10"
+      - key: EMAIL_PERSONS
+        value: hello@teamgodevs.in,godevsteam@gmail.com
+      - key: RESEND_FROM_EMAIL
+        value: TeamGoDevs <hello@teamgodevs.in>
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

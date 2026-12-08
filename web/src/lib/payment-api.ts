@@ -18,6 +18,7 @@ export type CreateOrderRequest = {
   item?: { id?: string; name: string; code?: string; tier?: number };
   customer: PaymentCustomer;
   notes?: string;
+  referralCode?: string;
 };
 
 export type CreateOrderResponse = {
@@ -27,6 +28,9 @@ export type CreateOrderResponse = {
   currency: string;
   receipt: string;
   key_id: string;
+  subtotal: number;
+  discount: number;
+  referral_code: string | null;
 };
 
 export type VerifyPaymentResponse = {
@@ -36,11 +40,32 @@ export type VerifyPaymentResponse = {
   payment_id: string;
 };
 
+export type ValidateReferralRequest = {
+  code: string;
+  purpose?: PaymentPurpose;
+  /** Paise — used for custom payments. */
+  amount?: number;
+  itemId?: string;
+};
+
+export type ValidateReferralResponse = {
+  ok: true;
+  code: string;
+  label: string;
+  discount: number;
+  discount_inr: number;
+  subtotal: number | null;
+  amount: number | null;
+};
+
 export const createPaymentOrder = (payload: CreateOrderRequest) =>
   apiRequest<CreateOrderResponse>('/api/create-order', { method: 'POST', json: payload });
 
 export const verifyPayment = (payload: RazorpaySuccessResponse) =>
   apiRequest<VerifyPaymentResponse>('/api/verify-payment', { method: 'POST', json: payload });
+
+export const validateReferralCode = (payload: ValidateReferralRequest) =>
+  apiRequest<ValidateReferralResponse>('/api/validate-referral', { method: 'POST', json: payload });
 
 /** Best-effort — failures are also captured by the Razorpay webhook. */
 export function reportPaymentFailure(orderId: string, failure: RazorpayFailureResponse['error']) {

@@ -9,8 +9,12 @@ const orderSchema = new Schema(
     razorpayOrderId: { type: String, required: true, unique: true },
     razorpayPaymentId: { type: String, default: null },
     razorpaySignature: { type: String, default: null },
-    /** Smallest currency unit (paise) */
+    /** Final charge in the smallest currency unit (paise), after any referral discount. */
     amount: { type: Number, required: true, min: 100 },
+    /** Catalog / entered amount before discount (paise). */
+    subtotal: { type: Number, default: null },
+    discountPaise: { type: Number, default: 0 },
+    referralCode: { type: String, default: null, uppercase: true },
     currency: { type: String, required: true, default: 'INR' },
     receipt: { type: String, required: true },
     status: { type: String, enum: ORDER_STATUSES, default: 'created', index: true },

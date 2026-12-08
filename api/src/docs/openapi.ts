@@ -137,6 +137,62 @@ export function buildOpenApiDocument(serverUrl: string) {
           },
         },
       },
+      '/api/validate-referral': {
+        post: {
+          tags: ['Payments'],
+          operationId: 'validateReferral',
+          summary: 'Validate a referral / discount code',
+          description:
+            'Checks a GoDevs referral code and returns the instant discount (₹299–₹499). Pass `purpose` + `itemId` or `amount` to preview the discounted total. The discount is re-applied server-side on `POST /api/create-order`.',
+          requestBody: {
+            required: true,
+            content: json(
+              {
+                type: 'object',
+                required: ['code'],
+                properties: {
+                  code: { type: 'string', maxLength: 40, examples: ['GODEVS299'] },
+                  purpose: { type: 'string', enum: [...PAYMENT_PURPOSES] },
+                  amount: { type: 'integer', description: 'Paise — for custom payments' },
+                  itemId: { type: 'string', description: 'Student project id' },
+                },
+              },
+              { code: 'GODEVS299', purpose: 'student-project', itemId: 'crop-recommendation-system' }
+            ),
+          },
+          responses: {
+            '200': {
+              description: 'Code is valid',
+              content: json(
+                {
+                  type: 'object',
+                  required: ['ok', 'code', 'label', 'discount', 'discount_inr'],
+                  properties: {
+                    ok: { type: 'boolean', const: true },
+                    code: { type: 'string' },
+                    label: { type: 'string' },
+                    discount: { type: 'integer', description: 'Paise actually applied' },
+                    discount_inr: { type: 'integer' },
+                    subtotal: { type: ['integer', 'null'] },
+                    amount: { type: ['integer', 'null'], description: 'Payable paise after discount' },
+                  },
+                },
+                {
+                  ok: true,
+                  code: 'GODEVS299',
+                  label: 'GoDevs welcome offer',
+                  discount: 29900,
+                  discount_inr: 299,
+                  subtotal: 349900,
+                  amount: 320000,
+                }
+              ),
+            },
+            '400': response('BadRequest'),
+            '429': response('RateLimited'),
+          },
+        },
+      },
       '/api/create-order': {
         post: {
           tags: ['Payments'],
@@ -465,18 +521,26 @@ export function buildOpenApiDocument(serverUrl: string) {
             item: ref('OrderItem'),
             customer: ref('Customer'),
             notes: { type: 'string', maxLength: 500 },
+            referralCode: {
+              type: 'string',
+              maxLength: 40,
+              description: 'Optional GoDevs referral code. Discount is computed on the server.',
+            },
           },
         },
         CreateOrderResponse: {
           type: 'object',
-          required: ['ok', 'order_id', 'amount', 'currency', 'receipt', 'key_id'],
+          required: ['ok', 'order_id', 'amount', 'currency', 'receipt', 'key_id', 'subtotal', 'discount', 'referral_code'],
           properties: {
             ok: { type: 'boolean', const: true },
             order_id: { type: 'string' },
-            amount: { type: 'integer', description: 'Paise' },
+            amount: { type: 'integer', description: 'Payable paise after discount' },
             currency: { type: 'string' },
             receipt: { type: 'string' },
             key_id: { type: 'string', description: 'Public Razorpay key id for Checkout.' },
+            subtotal: { type: 'integer', description: 'Paise before discount' },
+            discount: { type: 'integer', description: 'Paise discounted' },
+            referral_code: { type: ['string', 'null'] },
           },
         },
         VerifyPaymentRequest: {

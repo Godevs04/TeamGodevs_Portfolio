@@ -11,7 +11,10 @@ import {
   MessageCircle,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  Tag,
   Wallet,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Navbar from '@/components/Navbar';
@@ -32,8 +35,10 @@ import {
   type StudentProject,
 } from '@/components/student-projects/data';
 import { useRazorpayCheckout } from '@/hooks/use-razorpay-checkout';
+import { ApiError } from '@/lib/api';
 import { captureEvent } from '@/lib/captureEvent';
 import { IS_PAYMENTS_ENABLED, PAYMENT_PATH, STUDENT_PROJECTS_PATH } from '@/lib/features';
+import { validateReferralCode } from '@/lib/payment-api';
 import { SITE } from '@/lib/site';
 
 type FormState = {
@@ -44,6 +49,13 @@ type FormState = {
   notes: string;
   amount: string;
   paymentFor: string;
+  referralCode: string;
+};
+
+type AppliedReferral = {
+  code: string;
+  label: string;
+  discountInr: number;
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -97,6 +109,7 @@ const Payment = () => {
     [projectId]
   );
   const presetAmount = Number(params.get('amount'));
+  const presetReferral = (params.get('ref') ?? params.get('referral') ?? '').toUpperCase();
 
   const [form, setForm] = useState<FormState>({
     name: '',
@@ -106,10 +119,16 @@ const Payment = () => {
     notes: '',
     amount: Number.isFinite(presetAmount) && presetAmount > 0 ? String(presetAmount) : '',
     paymentFor: params.get('for') ?? '',
+    referralCode: presetReferral,
   });
+  const [referral, setReferral] = useState<AppliedReferral | null>(null);
+  const [referralBusy, setReferralBusy] = useState(false);
+  const [referralError, setReferralError] = useState<string | null>(null);
   const { status, error, result, pay, reset, isBusy } = useRazorpayCheckout();
 
-  const amountInr = project ? project.price : Number(form.amount) || 0;
+  const subtotalInr = project ? project.price : Number(form.amount) || 0;
+  const discountInr = referral ? Math.min(referral.discountInr, Math.max(0, subtotalInr - 1)) : 0;
+  const totalInr = Math.max(0, subtotalInr - discountInr);
   const itemName = project ? project.title : form.paymentFor.trim() || 'Custom payment';
 
   const update = (field: keyof FormState) => (value: string) =>
@@ -117,6 +136,12 @@ const Payment = () => {
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    if (!presetReferral || !IS_PAYMENTS_ENABLED) return;
+    void applyReferral(presetReferral);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -133,11 +158,58 @@ const Payment = () => {
       captureEvent('payment_succeeded', {
         purpose: project ? 'student-project' : 'custom',
         project_id: project?.id,
-        amount: amountInr,
+        amount: totalInr,
+        referral_code: referral?.code,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
+
+  const applyReferral = async (rawCode?: string) => {
+    const code = (rawCode ?? form.referralCode).trim();
+    if (!code) {
+      setReferralError('Enter a referral code first.');
+      return;
+    }
+
+    setReferralBusy(true);
+    setReferralError(null);
+    try {
+      const result = await validateReferralCode({
+        code,
+        purpose: project ? 'student-project' : 'custom',
+        ...(project
+          ? { itemId: project.id }
+          : subtotalInr > 0
+            ? { amount: Math.round(subtotalInr * 100) }
+            : {}),
+      });
+      setReferral({
+        code: result.code,
+        label: result.label,
+        discountInr: result.discount_inr,
+      });
+      setForm((prev) => ({ ...prev, referralCode: result.code }));
+      toast.success(`Saved ${formatINR(result.discount_inr)} with ${result.code}`);
+      captureEvent('referral_applied', { code: result.code, discount: result.discount_inr });
+    } catch (err) {
+      setReferral(null);
+      const message =
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : 'Could not apply that referral code.';
+      setReferralError(message);
+      toast.error(message);
+    } finally {
+      setReferralBusy(false);
+    }
+  };
+
+  const clearReferral = () => {
+    setReferral(null);
+    setReferralError(null);
+    setForm((prev) => ({ ...prev, referralCode: '' }));
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -147,7 +219,11 @@ const Payment = () => {
       return;
     }
 
-    captureEvent('payment_started', { purpose: project ? 'student-project' : 'custom', amount: amountInr });
+    captureEvent('payment_started', {
+      purpose: project ? 'student-project' : 'custom',
+      amount: totalInr,
+      referral_code: referral?.code,
+    });
 
     await pay(
       {
@@ -164,6 +240,7 @@ const Payment = () => {
           ...(form.college.trim() ? { college: form.college.trim() } : {}),
         },
         ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+        ...(referral?.code ? { referralCode: referral.code } : {}),
       },
       { description: project ? `${project.code} · ${project.title}` : itemName }
     );
@@ -182,7 +259,7 @@ const Payment = () => {
         ? 'Complete payment in the popup…'
         : status === 'verifying'
           ? 'Verifying payment…'
-          : `Pay ${amountInr > 0 ? formatAmount(amountInr) : ''} securely`;
+          : `Pay ${totalInr > 0 ? formatAmount(totalInr) : ''} securely`;
 
   return (
     <>
@@ -192,14 +269,23 @@ const Payment = () => {
         canonicalPath={PAYMENT_PATH}
         noIndex
       />
-      <div className="min-h-screen bg-background">
+      <div className="relative min-h-screen overflow-hidden bg-background">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_hsl(var(--primary)/0.12),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_hsl(160_84%_45%/0.08),_transparent_45%)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:linear-gradient(to_right,hsl(var(--foreground))_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--foreground))_1px,transparent_1px)] [background-size:48px_48px]"
+        />
+
         <Navbar />
 
-        <main id="main-content" className="pb-20 pt-28 sm:pt-32">
+        <main id="main-content" className="relative pb-20 pt-28 sm:pt-32">
           <PageContainer>
             {status === 'success' && result ? (
-              <section className="mx-auto max-w-xl rounded-3xl border border-primary/30 bg-gradient-to-b from-primary/[0.08] to-transparent p-6 text-center shadow-soft sm:p-10">
-                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/15">
+              <section className="mx-auto max-w-xl overflow-hidden rounded-[1.75rem] border border-primary/25 bg-card/80 p-6 text-center shadow-soft backdrop-blur-sm sm:p-10">
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 ring-8 ring-primary/5">
                   <CheckCircle2 className="h-9 w-9 text-primary" aria-hidden />
                 </span>
                 <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Payment successful</h1>
@@ -209,11 +295,12 @@ const Payment = () => {
                   <span className="font-semibold text-foreground">{itemName}</span>.
                 </p>
 
-                <dl className="mt-6 divide-y divide-border rounded-2xl border border-border bg-background text-left text-sm">
+                <dl className="mt-6 divide-y divide-border rounded-2xl border border-border bg-background/80 text-left text-sm">
                   {[
                     ['Payment ID', result.paymentId],
                     ['Order ID', result.orderId],
                     ['Receipt', result.receipt],
+                    ...(referral ? ([['Referral', referral.code]] as const) : []),
                   ].map(([label, value]) => (
                     <div key={label} className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="text-muted-foreground">{label}</dt>
@@ -244,14 +331,14 @@ const Payment = () => {
                 <header className="mx-auto max-w-3xl text-center">
                   <span className="badge-pill mb-5 inline-flex items-center gap-1.5">
                     <Lock className="h-3.5 w-3.5" aria-hidden />
-                    Secure checkout
+                    Encrypted checkout · Razorpay
                   </span>
                   <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                     {project ? 'Complete your order' : 'Make a payment'}
                   </h1>
                   <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-                    Pay with UPI, cards, netbanking or wallets. Payments are processed by Razorpay — we never see your
-                    card details.
+                    Pay with UPI, cards, netbanking or wallets. Have a GoDevs referral code? Apply it below for an
+                    instant discount.
                   </p>
                 </header>
 
@@ -267,7 +354,7 @@ const Payment = () => {
                 )}
 
                 {!IS_PAYMENTS_ENABLED ? (
-                  <div className="mx-auto mt-10 max-w-xl rounded-3xl border border-border p-8 text-center">
+                  <div className="mx-auto mt-10 max-w-xl rounded-[1.75rem] border border-border bg-card/80 p-8 text-center shadow-soft backdrop-blur-sm">
                     <AlertCircle className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden />
                     <p className="mt-3 font-semibold text-foreground">Online payments are not available right now</p>
                     <p className="mt-1 text-sm text-muted-foreground">Message us and we&apos;ll share a payment link.</p>
@@ -279,10 +366,10 @@ const Payment = () => {
                     </Button>
                   </div>
                 ) : (
-                  <div className="mx-auto mt-10 grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+                  <div className="mx-auto mt-10 grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
                     <form
                       onSubmit={handleSubmit}
-                      className="space-y-5 rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-7"
+                      className="space-y-6 rounded-[1.75rem] border border-border/80 bg-card/85 p-5 shadow-soft backdrop-blur-sm sm:p-8"
                       noValidate
                     >
                       {!project && (
@@ -310,7 +397,10 @@ const Payment = () => {
                               step="0.01"
                               placeholder="e.g. 5000"
                               value={form.amount}
-                              onChange={(e) => update('amount')(e.target.value)}
+                              onChange={(e) => {
+                                update('amount')(e.target.value);
+                                if (referral) clearReferral();
+                              }}
                               disabled={isBusy}
                             />
                           </Field>
@@ -380,6 +470,70 @@ const Payment = () => {
                         </Field>
                       </fieldset>
 
+                      <fieldset className="space-y-3 rounded-2xl border border-dashed border-primary/30 bg-primary/[0.04] p-4">
+                        <legend className="px-1 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                          Referral / discount
+                        </legend>
+                        <p className="text-sm text-muted-foreground">
+                          Have a GoDevs code? Apply it for an instant ₹299–₹499 off at checkout.
+                        </p>
+                        {referral ? (
+                          <div className="flex items-start justify-between gap-3 rounded-xl border border-primary/20 bg-background/80 px-3 py-3">
+                            <div className="min-w-0">
+                              <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+                                {referral.code}
+                              </p>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {referral.label} · −{formatINR(discountInr)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={clearReferral}
+                              disabled={isBusy}
+                              className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                              aria-label="Remove referral code"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <div className="relative flex-1">
+                              <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                              <Input
+                                id="referralCode"
+                                className="pl-9 uppercase tracking-wide"
+                                placeholder="e.g. GODEVS299"
+                                value={form.referralCode}
+                                onChange={(e) => {
+                                  setReferralError(null);
+                                  update('referralCode')(e.target.value.toUpperCase());
+                                }}
+                                maxLength={40}
+                                disabled={isBusy || referralBusy}
+                                autoCapitalize="characters"
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ctaOutline"
+                              onClick={() => void applyReferral()}
+                              disabled={isBusy || referralBusy || !form.referralCode.trim()}
+                            >
+                              {referralBusy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                              Apply
+                            </Button>
+                          </div>
+                        )}
+                        {referralError && (
+                          <p role="alert" className="text-sm text-destructive">
+                            {referralError}
+                          </p>
+                        )}
+                      </fieldset>
+
                       {status === 'failed' && error && (
                         <p role="alert" className="flex items-start gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -411,64 +565,95 @@ const Payment = () => {
                     </form>
 
                     <aside className="order-first lg:sticky lg:top-24 lg:order-last lg:self-start">
-                      <div className="rounded-3xl border border-border bg-gradient-to-b from-primary/[0.07] to-transparent p-5 shadow-soft sm:p-6">
-                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Order summary</p>
+                      <div className="overflow-hidden rounded-[1.75rem] border border-border/80 bg-card/90 shadow-soft backdrop-blur-sm">
+                        <div className="border-b border-border/70 bg-gradient-to-br from-primary/[0.12] via-transparent to-transparent px-5 py-5 sm:px-6">
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                            Order summary
+                          </p>
 
-                        {project ? (
-                          <div className="mt-4">
-                            <div className="flex items-center justify-between">
-                              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
-                                {PRICE_TIERS[project.tier].label}
-                              </span>
-                              <span className="font-mono text-[11px] text-muted-foreground">{project.code}</span>
+                          {project ? (
+                            <div className="mt-4">
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                                  {PRICE_TIERS[project.tier].label}
+                                </span>
+                                <span className="font-mono text-[11px] text-muted-foreground">{project.code}</span>
+                              </div>
+                              <p className="mt-3 text-lg font-semibold leading-snug text-foreground">{project.title}</p>
+                              <p className="mt-1 text-sm text-muted-foreground">
+                                {DOMAIN_BY_ID[project.domain].label} · {LEVEL_LABELS[project.level]}
+                              </p>
                             </div>
-                            <p className="mt-3 font-semibold leading-snug text-foreground">{project.title}</p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              {DOMAIN_BY_ID[project.domain].label} · {LEVEL_LABELS[project.level]}
-                            </p>
-                            <ul className="mt-4 space-y-1.5 text-sm text-foreground/85">
-                              {['Abstract', 'Full documentation', 'Source code', 'Setup guide & installation help'].map((item) => (
-                                <li key={item} className="flex items-center gap-2">
-                                  <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-                                  {item}
-                                </li>
-                              ))}
+                          ) : (
+                            <p className="mt-4 text-lg font-semibold leading-snug text-foreground">{itemName}</p>
+                          )}
+                        </div>
+
+                        <div className="space-y-5 px-5 py-5 sm:px-6">
+                          {project && (
+                            <ul className="space-y-1.5 text-sm text-foreground/85">
+                              {['Abstract', 'Full documentation', 'Source code', 'Setup guide & installation help'].map(
+                                (item) => (
+                                  <li key={item} className="flex items-center gap-2">
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                                    {item}
+                                  </li>
+                                )
+                              )}
                             </ul>
+                          )}
+
+                          <div className="space-y-2 border-t border-border/70 pt-4 text-sm">
+                            <div className="flex items-center justify-between text-muted-foreground">
+                              <span>Subtotal</span>
+                              <span className={referral ? 'line-through decoration-muted-foreground/60' : ''}>
+                                {subtotalInr > 0 ? (project ? formatINR(subtotalInr) : formatAmount(subtotalInr)) : '—'}
+                              </span>
+                            </div>
+                            {referral && (
+                              <div className="flex items-center justify-between text-primary">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Tag className="h-3.5 w-3.5" aria-hidden />
+                                  {referral.code}
+                                </span>
+                                <span>−{formatINR(discountInr)}</span>
+                              </div>
+                            )}
+                            <div className="flex items-end justify-between pt-1">
+                              <span className="font-medium text-foreground">Total due</span>
+                              <span className="text-3xl font-bold tracking-tight text-foreground">
+                                {totalInr > 0 ? (project ? formatINR(totalInr) : formatAmount(totalInr)) : '—'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {project && (
                             <Link
                               to={`${STUDENT_PROJECTS_PATH}?project=${project.id}`}
-                              className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                             >
                               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
                               Back to project
                             </Link>
-                          </div>
-                        ) : (
-                          <p className="mt-4 font-semibold leading-snug text-foreground">{itemName}</p>
-                        )}
+                          )}
 
-                        <div className="mt-5 flex items-end justify-between border-t border-border/70 pt-4">
-                          <span className="text-sm text-muted-foreground">Total</span>
-                          <span className="text-3xl font-bold tracking-tight text-foreground">
-                            {amountInr > 0 ? (project ? formatINR(amountInr) : formatAmount(amountInr)) : '—'}
-                          </span>
+                          <ul className="grid grid-cols-4 gap-2" aria-label="Accepted payment methods">
+                            {PAYMENT_METHODS.map(({ icon: Icon, label }) => (
+                              <li
+                                key={label}
+                                className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background/70 px-1 py-2 text-[11px] font-medium text-muted-foreground"
+                              >
+                                <Icon className="h-4 w-4 text-primary" aria-hidden />
+                                {label}
+                              </li>
+                            ))}
+                          </ul>
+
+                          <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                            <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden />
+                            256-bit encrypted · Secured by Razorpay
+                          </p>
                         </div>
-
-                        <ul className="mt-5 grid grid-cols-4 gap-2" aria-label="Accepted payment methods">
-                          {PAYMENT_METHODS.map(({ icon: Icon, label }) => (
-                            <li
-                              key={label}
-                              className="flex flex-col items-center gap-1 rounded-xl border border-border bg-background px-1 py-2 text-[11px] font-medium text-muted-foreground"
-                            >
-                              <Icon className="h-4 w-4 text-primary" aria-hidden />
-                              {label}
-                            </li>
-                          ))}
-                        </ul>
-
-                        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                          <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden />
-                          256-bit encrypted · Secured by Razorpay
-                        </p>
                       </div>
                     </aside>
                   </div>

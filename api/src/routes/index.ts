@@ -6,6 +6,7 @@ import {
   createOrderHandler,
   getOrderHandler,
   paymentFailedHandler,
+  validateReferralHandler,
   verifyPaymentHandler,
 } from '../controllers/payment.controller.js';
 import { contactLimiter, paymentLimiter } from '../middleware/rate-limiters.js';
@@ -17,6 +18,7 @@ apiRouter.get('/health', getHealth);
 apiRouter.get('/geo', getGeo);
 apiRouter.post('/contact', contactLimiter, submitContact);
 
+apiRouter.post('/validate-referral', paymentLimiter, validateReferralHandler);
 apiRouter.post('/create-order', paymentLimiter, createOrderHandler);
 apiRouter.post('/verify-payment', paymentLimiter, verifyPaymentHandler);
 apiRouter.post('/payment-failed', paymentLimiter, paymentFailedHandler);
