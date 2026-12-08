@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { isDatabaseReady } from '../config/db.js';
 import { isRazorpayConfigured } from '../config/razorpay.js';
+import { isAdminConfigured } from '../services/admin-auth.service.js';
 import { isEmailConfigured } from '../services/email.service.js';
 
 /**
@@ -13,6 +14,7 @@ export function getHealth(_req: Request, res: Response) {
   const database = env.mongodbUri ? (isDatabaseReady() ? 'up' : 'down') : 'not_configured';
   const payments = isRazorpayConfigured() ? 'configured' : 'not_configured';
   const email = isEmailConfigured() ? 'configured' : 'not_configured';
+  const admin = isAdminConfigured() ? 'configured' : 'not_configured';
 
   res.setHeader('Cache-Control', 'no-store');
   res.status(200).json({
@@ -21,6 +23,6 @@ export function getHealth(_req: Request, res: Response) {
     environment: env.nodeEnv,
     uptimeSeconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
-    services: { database, payments, email },
+    services: { database, payments, email, admin },
   });
 }
