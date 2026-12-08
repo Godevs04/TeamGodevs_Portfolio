@@ -220,17 +220,41 @@ export async function getAdminDashboardStats() {
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
 
-  const [total, awaiting, paid, inDelivery, delivered, revenueAgg] = await Promise.all([
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [
+    total,
+    awaiting,
+    paid,
+    inDelivery,
+    delivered,
+    cancelled,
+    revenueMtdAgg,
+    revenueAllAgg,
+    todayCount,
+    recent,
+  ] = await Promise.all([
     Enrollment.countDocuments(),
     Enrollment.countDocuments({ status: 'awaiting_payment' }),
     Enrollment.countDocuments({ status: 'paid' }),
     Enrollment.countDocuments({ status: 'in_delivery' }),
     Enrollment.countDocuments({ status: 'delivered' }),
+    Enrollment.countDocuments({ status: 'cancelled' }),
     Enrollment.aggregate<{ total: number }>([
       { $match: { status: { $in: ['paid', 'in_delivery', 'delivered'] }, paidAt: { $gte: startOfMonth } } },
       { $group: { _id: null, total: { $sum: '$amountPaise' } } },
     ]),
+    Enrollment.aggregate<{ total: number }>([
+      { $match: { status: { $in: ['paid', 'in_delivery', 'delivered'] } } },
+      { $group: { _id: null, total: { $sum: '$amountPaise' } } },
+    ]),
+    Enrollment.countDocuments({ createdAt: { $gte: startOfToday } }),
+    Enrollment.find().sort({ createdAt: -1 }).limit(8).lean(),
   ]);
+
+  const converted = paid + inDelivery + delivered;
+  const conversionRate = total > 0 ? Math.round((converted / total) * 1000) / 10 : 0;
 
   return {
     total_students: total,
@@ -238,7 +262,16 @@ export async function getAdminDashboardStats() {
     paid,
     in_delivery: inDelivery,
     delivered,
-    revenue_mtd_paise: revenueAgg[0]?.total ?? 0,
+    cancelled,
+    today_intakes: todayCount,
+    conversion_rate: conversionRate,
+    revenue_mtd_paise: revenueMtdAgg[0]?.total ?? 0,
+    revenue_all_paise: revenueAllAgg[0]?.total ?? 0,
+    recent: recent.map((doc) => ({
+      ...publicEnrollment(doc as EnrollmentDoc),
+      internal_notes: doc.internalNotes ?? null,
+      order_id: doc.orderId ? String(doc.orderId) : null,
+    })),
   };
 }
 

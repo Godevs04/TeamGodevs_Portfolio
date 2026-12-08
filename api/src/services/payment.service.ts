@@ -11,7 +11,7 @@ import {
   findStudentProject,
   type PaymentPurpose,
 } from '../constants/catalog.js';
-import { resolveReferral, type AppliedReferral } from '../constants/referrals.js';
+import type { AppliedReferral } from '../constants/referrals.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Order, type OrderDoc } from '../models/Order.js';
 import {
@@ -37,6 +37,7 @@ import {
   claimReferralSlot,
   getOfferAvailability,
   releaseReferralSlot,
+  resolveReferral,
 } from './offer.service.js';
 
 export type CreateOrderResult = {
@@ -118,16 +119,16 @@ function toHttpError(error: unknown): HttpError {
   return new HttpError(500, 'Unable to start the payment right now. Please try again in a moment.');
 }
 
-function applyReferral(subtotalPaise: number, rawCode: string | undefined): {
+async function applyReferral(subtotalPaise: number, rawCode: string | undefined): Promise<{
   amount: number;
   discount: number;
   referral: AppliedReferral | null;
-} {
+}> {
   if (!rawCode?.trim()) {
     return { amount: subtotalPaise, discount: 0, referral: null };
   }
 
-  const referral = resolveReferral(rawCode);
+  const referral = await resolveReferral(rawCode);
   if (!referral) {
     throw new HttpError(400, 'That referral code is not valid. Check the spelling and try again.');
   }
@@ -143,7 +144,7 @@ function applyReferral(subtotalPaise: number, rawCode: string | undefined): {
 
 /** Preview a referral discount without creating an order. */
 export async function validateReferral(input: ValidateReferralInput) {
-  const referral = resolveReferral(input.code);
+  const referral = await resolveReferral(input.code);
   if (!referral) {
     throw new HttpError(400, 'That referral code is not valid. Check the spelling and try again.');
   }
@@ -237,7 +238,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
   }
 
   const item = resolveItem({ ...input, purpose }, projectId);
-  const { amount, discount, referral } = applyReferral(item.amount, input.referralCode);
+  const { amount, discount, referral } = await applyReferral(item.amount, input.referralCode);
 
   if (item.amount < MIN_ORDER_AMOUNT_PAISE) {
     throw new HttpError(400, 'Minimum payment amount is ₹1 (100 paise).');

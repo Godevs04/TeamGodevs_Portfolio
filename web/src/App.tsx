@@ -23,6 +23,9 @@ const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
 const AdminShell = lazy(() => import("./pages/admin/AdminShell"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminStudents = lazy(() => import("./pages/admin/AdminStudents"));
+const AdminPipeline = lazy(() => import("./pages/admin/AdminPipeline"));
+const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
+const AdminOffers = lazy(() => import("./pages/admin/AdminOffers"));
 
 const queryClient = new QueryClient();
 
@@ -93,6 +96,30 @@ const App = () => (
                   element={
                     <Suspense fallback={null}>
                       <AdminStudents />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="pipeline"
+                  element={
+                    <Suspense fallback={null}>
+                      <AdminPipeline />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="payments"
+                  element={
+                    <Suspense fallback={null}>
+                      <AdminPayments />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="offers"
+                  element={
+                    <Suspense fallback={null}>
+                      <AdminOffers />
                     </Suspense>
                   }
                 />

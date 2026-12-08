@@ -77,7 +77,12 @@ export type AdminStats = {
   paid: number;
   in_delivery: number;
   delivered: number;
+  cancelled: number;
+  today_intakes: number;
+  conversion_rate: number;
   revenue_mtd_paise: number;
+  revenue_all_paise: number;
+  recent: AdminEnrollment[];
 };
 
 export const adminLogin = (password: string) =>
@@ -128,3 +133,58 @@ export const resendAdminInvoice = (id: string) =>
 
 export const downloadAdminInvoice = (id: string) =>
   adminRequest<Blob>(`/api/admin/enrollments/${encodeURIComponent(id)}/invoice.pdf`);
+
+export type AdminReferral = {
+  code: string;
+  label: string;
+  discount_inr: number;
+  headline: string | null;
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  public: boolean;
+  active: boolean;
+  available: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type UpsertAdminReferral = {
+  code: string;
+  discountInr: number;
+  label: string;
+  limit?: number | null;
+  headline?: string | null;
+  public?: boolean;
+  active?: boolean;
+};
+
+export type PatchAdminReferral = {
+  discountInr?: number;
+  label?: string;
+  limit?: number | null;
+  headline?: string | null;
+  public?: boolean;
+  active?: boolean;
+  used?: number;
+};
+
+export const fetchAdminReferrals = () =>
+  adminRequest<{ ok: true; referrals: AdminReferral[] }>('/api/admin/referrals');
+
+export const createAdminReferral = (payload: UpsertAdminReferral) =>
+  adminRequest<{ ok: true; referral: AdminReferral }>('/api/admin/referrals', {
+    method: 'POST',
+    json: payload,
+  });
+
+export const updateAdminReferral = (code: string, payload: PatchAdminReferral) =>
+  adminRequest<{ ok: true; referral: AdminReferral }>(`/api/admin/referrals/${encodeURIComponent(code)}`, {
+    method: 'PATCH',
+    json: payload,
+  });
+
+export const deleteAdminReferral = (code: string) =>
+  adminRequest<{ ok: true }>(`/api/admin/referrals/${encodeURIComponent(code)}`, {
+    method: 'DELETE',
+  });

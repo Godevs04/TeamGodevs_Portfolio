@@ -1,15 +1,19 @@
 import { Router } from 'express';
 import {
+  adminCreateReferralHandler,
   adminDashboardHandler,
+  adminDeleteReferralHandler,
   adminDownloadInvoiceHandler,
   adminExportEnrollmentsHandler,
   adminGetEnrollmentHandler,
   adminListEnrollmentsHandler,
+  adminListReferralsHandler,
   adminLoginHandler,
   adminLogoutHandler,
   adminMeHandler,
   adminResendInvoiceHandler,
   adminUpdateEnrollmentHandler,
+  adminUpdateReferralHandler,
 } from '../controllers/admin.controller.js';
 import { submitContact } from '../controllers/contact.controller.js';
 import {
@@ -60,3 +64,8 @@ apiRouter.get('/admin/enrollments/:id', requireAdmin, adminGetEnrollmentHandler)
 apiRouter.patch('/admin/enrollments/:id', requireAdmin, adminUpdateEnrollmentHandler);
 apiRouter.post('/admin/enrollments/:id/resend-invoice', requireAdmin, adminResendInvoiceHandler);
 apiRouter.get('/admin/enrollments/:id/invoice.pdf', requireAdmin, adminDownloadInvoiceHandler);
+
+apiRouter.get('/admin/referrals', requireAdmin, adminListReferralsHandler);
+apiRouter.post('/admin/referrals', requireAdmin, adminCreateReferralHandler);
+apiRouter.patch('/admin/referrals/:code', requireAdmin, adminUpdateReferralHandler);
+apiRouter.delete('/admin/referrals/:code', requireAdmin, adminDeleteReferralHandler);

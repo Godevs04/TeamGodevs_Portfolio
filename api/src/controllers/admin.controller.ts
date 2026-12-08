@@ -17,8 +17,18 @@ import {
   updateEnrollmentAdmin,
 } from '../services/enrollment.service.js';
 import { getInvoicePdfForOrder, resendInvoiceEmail } from '../services/payment.service.js';
+import {
+  createReferralAdmin,
+  deleteReferralAdmin,
+  listReferralsAdmin,
+  updateReferralAdmin,
+} from '../services/offer.service.js';
 import { ENROLLMENT_STATUSES } from '../models/Enrollment.js';
 import { updateEnrollmentAdminSchema } from '../validators/enrollment.schema.js';
+import {
+  patchReferralAdminSchema,
+  upsertReferralAdminSchema,
+} from '../validators/referral-admin.schema.js';
 import { Order } from '../models/Order.js';
 import { HttpError } from '../utils/http-error.js';
 
@@ -124,4 +134,26 @@ export async function adminDownloadInvoiceHandler(req: Request, res: Response) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.status(200).send(buffer);
+}
+
+export async function adminListReferralsHandler(_req: Request, res: Response) {
+  const referrals = await listReferralsAdmin();
+  res.status(200).json({ ok: true, referrals });
+}
+
+export async function adminCreateReferralHandler(req: Request, res: Response) {
+  const input = upsertReferralAdminSchema.parse(req.body);
+  const referral = await createReferralAdmin(input);
+  res.status(201).json({ ok: true, referral });
+}
+
+export async function adminUpdateReferralHandler(req: Request, res: Response) {
+  const input = patchReferralAdminSchema.parse(req.body);
+  const referral = await updateReferralAdmin(String(req.params.code), input);
+  res.status(200).json({ ok: true, referral });
+}
+
+export async function adminDeleteReferralHandler(req: Request, res: Response) {
+  await deleteReferralAdmin(String(req.params.code));
+  res.status(200).json({ ok: true });
 }

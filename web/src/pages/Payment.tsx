@@ -319,7 +319,7 @@ const Payment = () => {
       captureEvent('referral_applied', {
         code: validated.code,
         discount: validated.discount_inr,
-        remaining: validated.remaining,
+        remaining: validated.remaining ?? undefined,
       });
     } catch (err) {
       setReferral(null);
@@ -375,7 +375,7 @@ const Payment = () => {
       purpose: project || enrollment ? 'student-project' : 'custom',
       amount: totalInr,
       referral_code: referral?.code,
-      enrollment_id: enrollmentId,
+      enrollment_id: enrollmentId ?? undefined,
     });
 
     await pay(
