@@ -9,11 +9,12 @@
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/build-or-serve.mjs",
+    "compile": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "catalog:sync": "tsx scripts/sync-project-catalog.ts",
-    "render:build": "npm install --include=dev && npm run build"
+    "render:build": "npm install --include=dev && npm run compile"
   },
   "dependencies": {
     "@scalar/express-api-reference": "^0.10.35",

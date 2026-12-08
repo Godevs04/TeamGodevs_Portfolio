@@ -1,12 +1,14 @@
 # Render Blueprint — deploy the Express API.
 # Dashboard: New → Blueprint → connect this repo, or create a Web Service manually with Root Directory = api.
 #
-# Manual settings (must match — Render ignores this file for an existing service
-# unless you sync a Blueprint; update the dashboard if Build Command still says "yarn"):
+# IMPORTANT: For an existing Render service, edit Settings → Build & Deploy in the
+# dashboard. This file does NOT override those fields automatically.
+#
 #   Root Directory : api
 #   Build Command  : npm run render:build
-#   Start Command  : npm start
+#   Start Command  : npm start          ← NOT "npm install && npm run build"
 #   Health Check   : /health
+
 services:
   - type: web
     name: teamgodevs-api
