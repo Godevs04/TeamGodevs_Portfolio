@@ -14,6 +14,12 @@ export const STUDENT_PROJECTS_PATH = '/student-projects';
 export const IS_PAYMENTS_ENABLED = Boolean(import.meta.env.VITE_RAZORPAY_KEY_ID?.trim());
 
 export const PAYMENT_PATH = '/payment';
+export const ENROLL_PATH = '/enroll';
+export const ADMIN_PATH = '/admin';
 
+/** Student projects go through intake before checkout. */
 export const studentProjectPaymentUrl = (projectId: string) =>
-  `${PAYMENT_PATH}?project=${encodeURIComponent(projectId)}`;
+  `${ENROLL_PATH}?project=${encodeURIComponent(projectId)}`;
+
+export const enrollmentCheckoutUrl = (enrollmentId: string, checkoutKey: string) =>
+  `${PAYMENT_PATH}?enrollment=${encodeURIComponent(enrollmentId)}&key=${encodeURIComponent(checkoutKey)}`;

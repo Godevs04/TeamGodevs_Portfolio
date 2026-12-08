@@ -6,12 +6,23 @@ import { Toaster as HotToaster } from "react-hot-toast";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LocalePricingProvider } from "@/contexts/LocalePricingContext";
 import RouterBridge from "@/components/layout/RouterBridge";
-import { IS_COLLEGE_PROJECT, PAYMENT_PATH, STUDENT_PROJECTS_PATH } from "@/lib/features";
+import {
+  ADMIN_PATH,
+  ENROLL_PATH,
+  IS_COLLEGE_PROJECT,
+  PAYMENT_PATH,
+  STUDENT_PROJECTS_PATH,
+} from "@/lib/features";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 
 const StudentProjects = lazy(() => import("./pages/StudentProjects"));
 const Payment = lazy(() => import("./pages/Payment"));
+const Enroll = lazy(() => import("./pages/Enroll"));
+const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
+const AdminShell = lazy(() => import("./pages/admin/AdminShell"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminStudents = lazy(() => import("./pages/admin/AdminStudents"));
 
 const queryClient = new QueryClient();
 
@@ -26,14 +37,24 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Index />} />
               {IS_COLLEGE_PROJECT && (
-                <Route
-                  path={STUDENT_PROJECTS_PATH}
-                  element={
-                    <Suspense fallback={<div className="min-h-screen bg-background" />}>
-                      <StudentProjects />
-                    </Suspense>
-                  }
-                />
+                <>
+                  <Route
+                    path={STUDENT_PROJECTS_PATH}
+                    element={
+                      <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                        <StudentProjects />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path={ENROLL_PATH}
+                    element={
+                      <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                        <Enroll />
+                      </Suspense>
+                    }
+                  />
+                </>
               )}
               <Route
                 path={PAYMENT_PATH}
@@ -43,6 +64,39 @@ const App = () => (
                   </Suspense>
                 }
               />
+              <Route
+                path={`${ADMIN_PATH}/login`}
+                element={
+                  <Suspense fallback={<div className="min-h-screen bg-[#f4f7f5]" />}>
+                    <AdminLogin />
+                  </Suspense>
+                }
+              />
+              <Route
+                path={ADMIN_PATH}
+                element={
+                  <Suspense fallback={<div className="min-h-screen bg-[#f4f7f5]" />}>
+                    <AdminShell />
+                  </Suspense>
+                }
+              >
+                <Route
+                  index
+                  element={
+                    <Suspense fallback={null}>
+                      <AdminDashboard />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="students"
+                  element={
+                    <Suspense fallback={null}>
+                      <AdminStudents />
+                    </Suspense>
+                  }
+                />
+              </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>

@@ -63,6 +63,13 @@ export const env = {
   contactRateLimitHour: int('CONTACT_RATE_LIMIT_HOUR', 3),
   contactRateLimitDay: int('CONTACT_RATE_LIMIT_DAY', 10),
 
+  /** Shared studio password for /admin (plaintext compared via timing-safe scrypt). */
+  adminPassword: optional('ADMIN_PASSWORD'),
+  /** HMAC secret for admin session cookies + invoice download tokens. */
+  adminSessionSecret: optional('ADMIN_SESSION_SECRET'),
+  /** How long unpaid Razorpay orders are reused for the same enrollment (minutes). */
+  orderReuseTtlMinutes: int('ORDER_REUSE_TTL_MINUTES', 45),
+
   /** Local dev only: simulate the visitor country for geo pricing (IN, US, GB…). */
   devViewerCountry: optional('DEV_VIEWER_COUNTRY')?.toUpperCase(),
 } as const;

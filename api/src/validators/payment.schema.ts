@@ -33,14 +33,34 @@ export const createOrderSchema = z
     currency: z.enum(SUPPORTED_CURRENCIES).default('INR'),
     receipt: z.string().trim().max(40).optional(),
     item: itemSchema.optional(),
-    customer: customerSchema,
+    customer: customerSchema.optional(),
     notes: z.string().trim().max(500).optional(),
     /** Instant-discount referral code (validated server-side). */
     referralCode: z.string().trim().max(40).optional(),
+    /** Links checkout to a prior intake form submission. */
+    enrollmentId: z.string().trim().min(1).max(40).optional(),
+    checkoutKey: z.string().trim().min(8).max(80).optional(),
   })
   .superRefine((data, ctx) => {
+    const hasEnrollment = Boolean(data.enrollmentId || data.checkoutKey);
+    if (hasEnrollment && (!data.enrollmentId || !data.checkoutKey)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['enrollmentId'],
+        message: 'Enrollment id and checkout key are both required.',
+      });
+    }
+
+    if (!hasEnrollment && !data.customer) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['customer'],
+        message: 'Customer details are required.',
+      });
+    }
+
     if (data.purpose === 'student-project') {
-      if (!data.item?.id) {
+      if (!hasEnrollment && !data.item?.id) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['item'],

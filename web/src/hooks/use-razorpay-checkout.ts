@@ -23,6 +23,10 @@ export type CheckoutResult = {
   amount: number;
   currency: string;
   receipt: string;
+  subtotal: number;
+  discount: number;
+  referralCode: string | null;
+  invoiceToken: string | null;
 };
 
 type CheckoutDisplay = {
@@ -76,9 +80,9 @@ export function useRazorpayCheckout() {
       description: display.description.slice(0, 255),
       image: `${window.location.origin}/Logo_1.png`,
       prefill: {
-        name: request.customer.name,
-        email: request.customer.email,
-        contact: request.customer.phone,
+        name: request.customer?.name ?? '',
+        email: request.customer?.email ?? '',
+        contact: request.customer?.phone ?? '',
       },
       notes: { receipt: order.receipt },
       theme: { color: '#10b981' },
@@ -106,7 +110,11 @@ export function useRazorpayCheckout() {
             paymentId: verified.payment_id,
             amount: order.amount,
             currency: order.currency,
-            receipt: order.receipt,
+            receipt: verified.receipt ?? order.receipt,
+            subtotal: order.subtotal,
+            discount: order.discount,
+            referralCode: order.referral_code,
+            invoiceToken: verified.invoice_token,
           });
           setStatus('success');
         } catch (err) {

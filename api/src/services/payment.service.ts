@@ -12,6 +12,7 @@ import {
   type PaymentPurpose,
 } from '../constants/catalog.js';
 import { resolveReferral, type AppliedReferral } from '../constants/referrals.js';
+import { Enrollment } from '../models/Enrollment.js';
 import { Order, type OrderDoc } from '../models/Order.js';
 import {
   buildPaymentReceiptEmailHtml,
@@ -21,13 +22,16 @@ import {
 import { HttpError } from '../utils/http-error.js';
 import { formatMinorAmount } from '../utils/pricing.js';
 import type { VisitorMeta } from '../utils/request-meta.js';
+import { createInvoiceDownloadToken } from '../utils/signed-token.js';
 import type {
   CreateOrderInput,
   PaymentFailureInput,
   ValidateReferralInput,
   VerifyPaymentInput,
 } from '../validators/payment.schema.js';
+import { requireEnrollmentForPayment } from './enrollment.service.js';
 import { sendEmails } from './email.service.js';
+import { buildInvoicePdf, invoiceFilename } from './invoice-pdf.service.js';
 import {
   assertReferralAvailable,
   claimReferralSlot,
@@ -44,6 +48,8 @@ export type CreateOrderResult = {
   subtotal: number;
   discount: number;
   referral_code: string | null;
+  enrollment_id: string | null;
+  reused: boolean;
 };
 
 type ResolvedItem = {
@@ -54,9 +60,17 @@ type ResolvedItem = {
   tier: number | null;
 };
 
-function resolveItem(input: CreateOrderInput): ResolvedItem {
+type ResolvedCustomer = {
+  name: string;
+  email: string;
+  phone: string;
+  college?: string | null;
+  notes?: string | null;
+};
+
+function resolveItem(input: CreateOrderInput, projectId?: string | null): ResolvedItem {
   if (input.purpose === 'student-project') {
-    const id = input.item?.id;
+    const id = projectId ?? input.item?.id;
     const project = id ? findStudentProject(id) : null;
     if (!id || !project) {
       throw new HttpError(400, 'Invalid project selected. Please reopen the project and try again.');
@@ -180,8 +194,49 @@ export async function validateReferral(input: ValidateReferralInput) {
   };
 }
 
+async function findReusableOrder(enrollmentId: string, amount: number, referralCode: string | null) {
+  const cutoff = new Date(Date.now() - env.orderReuseTtlMinutes * 60 * 1000);
+  return Order.findOne({
+    enrollmentId,
+    status: { $in: ['created', 'failed'] },
+    amount,
+    referralCode: referralCode,
+    createdAt: { $gte: cutoff },
+  }).sort({ createdAt: -1 });
+}
+
 export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): Promise<CreateOrderResult> {
-  const item = resolveItem(input);
+  let enrollmentId: string | null = null;
+  let customer: ResolvedCustomer;
+  let projectId: string | null = input.item?.id ?? null;
+  let notes = input.notes ?? null;
+
+  let purpose = input.purpose;
+
+  if (input.enrollmentId && input.checkoutKey) {
+    const enrollment = await requireEnrollmentForPayment(input.enrollmentId, input.checkoutKey);
+    const student = enrollment.student!;
+    const project = enrollment.project!;
+    enrollmentId = String(enrollment._id);
+    projectId = project.id;
+    purpose = 'student-project';
+    customer = {
+      name: student.name,
+      email: student.email,
+      phone: student.phone,
+      college: [student.college, student.course, student.yearOrSemester].filter(Boolean).join(' · '),
+      notes: [enrollment.customizations, enrollment.notes, enrollment.deadline ? `Deadline: ${enrollment.deadline}` : null]
+        .filter(Boolean)
+        .join('\n\n'),
+    };
+    notes = customer.notes ?? null;
+  } else if (input.customer) {
+    customer = input.customer;
+  } else {
+    throw new HttpError(400, 'Customer details are required.');
+  }
+
+  const item = resolveItem({ ...input, purpose }, projectId);
   const { amount, discount, referral } = applyReferral(item.amount, input.referralCode);
 
   if (item.amount < MIN_ORDER_AMOUNT_PAISE) {
@@ -192,6 +247,36 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
       400,
       `Online payments are limited to ${formatMinorAmount(env.paymentMaxAmountInr * 100, input.currency)}. Please contact us for larger payments.`
     );
+  }
+
+  if (enrollmentId && isDatabaseReady()) {
+    const reusable = await findReusableOrder(enrollmentId, amount, referral?.code ?? null);
+    if (reusable) {
+      await Enrollment.updateOne(
+        { _id: enrollmentId },
+        {
+          $set: {
+            status: 'awaiting_payment',
+            orderId: reusable._id,
+            razorpayOrderId: reusable.razorpayOrderId,
+            amountPaise: reusable.amount,
+            receipt: reusable.receipt,
+          },
+        }
+      );
+      return {
+        order_id: reusable.razorpayOrderId,
+        amount: reusable.amount,
+        currency: reusable.currency,
+        receipt: reusable.receipt,
+        key_id: env.razorpayKeyId as string,
+        subtotal: reusable.subtotal ?? reusable.amount,
+        discount: reusable.discountPaise ?? 0,
+        referral_code: reusable.referralCode ?? null,
+        enrollment_id: enrollmentId,
+        reused: true,
+      };
+    }
   }
 
   if (referral) {
@@ -208,15 +293,16 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
       currency: input.currency,
       receipt,
       notes: {
-        purpose: input.purpose,
+        purpose,
         item_id: note(item.id),
         item_name: note(item.name),
         item_code: note(item.code),
-        customer_name: note(input.customer.name),
-        customer_email: note(input.customer.email),
-        customer_phone: note(input.customer.phone),
+        customer_name: note(customer.name),
+        customer_email: note(customer.email),
+        customer_phone: note(customer.phone),
         referral_code: note(referral?.code),
         discount_paise: note(String(discount)),
+        enrollment_id: note(enrollmentId),
       },
     });
   } catch (error) {
@@ -226,28 +312,43 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
 
   if (isDatabaseReady()) {
     try {
-      await Order.create({
+      const order = await Order.create({
         razorpayOrderId: razorpayOrder.id,
+        enrollmentId,
         amount,
         subtotal: item.amount,
         discountPaise: discount,
         referralCode: referral?.code ?? null,
         currency: input.currency,
         receipt,
-        purpose: input.purpose,
+        purpose,
         item: { id: item.id, name: item.name, code: item.code, tier: item.tier },
         customer: {
-          name: input.customer.name,
-          email: input.customer.email,
-          phone: input.customer.phone,
-          college: input.customer.college ?? null,
+          name: customer.name,
+          email: customer.email,
+          phone: customer.phone,
+          college: customer.college ?? null,
         },
-        notes: input.notes ?? null,
+        notes,
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       });
+
+      if (enrollmentId) {
+        await Enrollment.updateOne(
+          { _id: enrollmentId },
+          {
+            $set: {
+              status: 'awaiting_payment',
+              orderId: order._id,
+              razorpayOrderId: razorpayOrder.id,
+              amountPaise: amount,
+              receipt,
+            },
+          }
+        );
+      }
     } catch (error) {
-      // The Razorpay order exists, so checkout can still proceed; log for reconciliation.
       console.error(`Failed to save order ${razorpayOrder.id}:`, error);
     }
   } else {
@@ -263,6 +364,8 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     subtotal: item.amount,
     discount,
     referral_code: referral?.code ?? null,
+    enrollment_id: enrollmentId,
+    reused: false,
   };
 }
 
@@ -280,13 +383,16 @@ export function isValidCheckoutSignature(orderId: string, paymentId: string, sig
   return signaturesMatch(expected, signature);
 }
 
-function toEmailData(order: HydratedDocument<OrderDoc>): PaymentEmailData {
+function toEmailData(order: HydratedDocument<OrderDoc> | OrderDoc): PaymentEmailData {
   return {
     orderId: order.razorpayOrderId,
     paymentId: order.razorpayPaymentId ?? '',
     receipt: order.receipt,
     amount: order.amount,
     currency: order.currency,
+    subtotal: order.subtotal ?? order.amount,
+    discountPaise: order.discountPaise ?? 0,
+    referralCode: order.referralCode ?? null,
     purpose: order.purpose as PaymentPurpose,
     itemName: order.item?.name ?? PAYMENT_PURPOSE_LABELS[order.purpose as PaymentPurpose],
     itemCode: order.item?.code,
@@ -307,7 +413,6 @@ async function sendPaymentEmails(orderId: string): Promise<void> {
     return;
   }
 
-  // Atomically claim the send so checkout verification and the webhook never both email.
   const order = await Order.findOneAndUpdate(
     { razorpayOrderId: orderId, status: 'paid', receiptEmailSentAt: null },
     { $set: { receiptEmailSentAt: new Date() } },
@@ -318,19 +423,36 @@ async function sendPaymentEmails(orderId: string): Promise<void> {
   const data = toEmailData(order);
   const amount = formatMinorAmount(data.amount, data.currency);
 
+  let attachment:
+    | { filename: string; content: string; contentType: string }
+    | undefined;
+  try {
+    const pdf = await buildInvoicePdf(data);
+    attachment = {
+      filename: invoiceFilename(data.receipt),
+      content: pdf.toString('base64'),
+      contentType: 'application/pdf',
+    };
+    await Order.updateOne({ _id: order._id }, { $set: { invoicePdfGeneratedAt: new Date() } });
+  } catch (error) {
+    console.error(`Invoice PDF generation failed for ${orderId}:`, error);
+  }
+
   const result = await sendEmails([
     {
       to: [data.customer.email],
-      subject: `Payment received — ${amount} · TeamGoDevs`,
+      subject: `Invoice ${data.receipt} · ${amount} paid · TeamGoDevs`,
       html: buildPaymentReceiptEmailHtml(data),
+      attachments: attachment ? [attachment] : undefined,
     },
     ...(env.emailPersons.length > 0
       ? [
           {
             to: env.emailPersons,
             replyTo: data.customer.email,
-            subject: `New payment — ${amount} from ${data.customer.name} (${data.itemName})`,
+            subject: `Invoice ${data.receipt} · ${amount} from ${data.customer.name}`,
             html: buildPaymentTeamEmailHtml(data),
+            attachments: attachment ? [attachment] : undefined,
           },
         ]
       : []),
@@ -342,15 +464,42 @@ async function sendPaymentEmails(orderId: string): Promise<void> {
   }
 }
 
+async function syncEnrollmentPaid(order: HydratedDocument<OrderDoc>): Promise<void> {
+  if (!order.enrollmentId) return;
+  await Enrollment.updateOne(
+    { _id: order.enrollmentId },
+    {
+      $set: {
+        status: 'paid',
+        paidAt: order.paidAt ?? new Date(),
+        amountPaise: order.amount,
+        receipt: order.receipt,
+        razorpayOrderId: order.razorpayOrderId,
+        orderId: order._id,
+      },
+    }
+  );
+}
+
 async function markOrderPaid(params: {
   orderId: string;
   paymentId: string;
   signature?: string;
   verifiedBy: 'checkout' | 'webhook';
-}): Promise<void> {
+}): Promise<HydratedDocument<OrderDoc> | null> {
   if (!isDatabaseReady()) {
     console.warn(`Database not connected — payment ${params.paymentId} for ${params.orderId} was not recorded.`);
-    return;
+    return null;
+  }
+
+  const alreadyPaid = await Order.findOne({ razorpayOrderId: params.orderId, status: 'paid' });
+  if (alreadyPaid) {
+    if (alreadyPaid.razorpayPaymentId && alreadyPaid.razorpayPaymentId !== params.paymentId) {
+      console.warn(
+        `Duplicate payment ignored for order ${params.orderId}: existing ${alreadyPaid.razorpayPaymentId}, new ${params.paymentId}`
+      );
+    }
+    return alreadyPaid;
   }
 
   const updated = await Order.findOneAndUpdate(
@@ -372,15 +521,24 @@ async function markOrderPaid(params: {
     if (!exists) {
       console.warn(`Verified payment ${params.paymentId} for unknown order ${params.orderId} — reconcile in the Razorpay dashboard.`);
     }
-    return;
+    return null;
   }
+
+  await syncEnrollmentPaid(updated);
 
   void sendPaymentEmails(params.orderId).catch((error) =>
     console.error(`Payment email error for order ${params.orderId}:`, error)
   );
+
+  return updated;
 }
 
-export async function verifyPayment(input: VerifyPaymentInput): Promise<{ order_id: string; payment_id: string }> {
+export async function verifyPayment(input: VerifyPaymentInput): Promise<{
+  order_id: string;
+  payment_id: string;
+  receipt: string | null;
+  invoice_token: string | null;
+}> {
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = input;
 
   if (!isValidCheckoutSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
@@ -391,26 +549,31 @@ export async function verifyPayment(input: VerifyPaymentInput): Promise<{ order_
     );
   }
 
-  await markOrderPaid({
+  const order = await markOrderPaid({
     orderId: razorpay_order_id,
     paymentId: razorpay_payment_id,
     signature: razorpay_signature,
     verifiedBy: 'checkout',
   });
 
-  return { order_id: razorpay_order_id, payment_id: razorpay_payment_id };
+  return {
+    order_id: razorpay_order_id,
+    payment_id: razorpay_payment_id,
+    receipt: order?.receipt ?? null,
+    invoice_token: order ? createInvoiceDownloadToken(razorpay_order_id) : null,
+  };
 }
 
 /** Records a failed attempt. A later successful retry on the same order still marks it paid. */
 export async function recordPaymentFailure(input: PaymentFailureInput): Promise<void> {
   if (!isDatabaseReady()) return;
 
+  // Do not write razorpayPaymentId on failure — the unique index is reserved for successful captures.
   const previous = await Order.findOneAndUpdate(
     { razorpayOrderId: input.razorpay_order_id, status: { $ne: 'paid' } },
     {
       $set: {
         status: 'failed',
-        ...(input.razorpay_payment_id ? { razorpayPaymentId: input.razorpay_payment_id } : {}),
         failure: {
           code: input.code ?? null,
           description: input.description ?? null,
@@ -423,7 +586,6 @@ export async function recordPaymentFailure(input: PaymentFailureInput): Promise<
     { returnDocument: 'before' }
   );
 
-  // Free a limited-offer slot only the first time an unpaid order flips to failed.
   if (previous && previous.status !== 'failed') {
     await releaseReferralSlot(previous.referralCode);
   }
@@ -448,7 +610,37 @@ export async function getOrderStatus(orderId: string) {
     item: { name: order.item?.name ?? null, code: order.item?.code ?? null },
     payment_id: order.razorpayPaymentId,
     paid_at: order.paidAt,
+    invoice_token: order.status === 'paid' ? createInvoiceDownloadToken(order.razorpayOrderId) : null,
   };
+}
+
+export async function getInvoicePdfForOrder(orderId: string): Promise<{ buffer: Buffer; filename: string }> {
+  if (!isDatabaseReady()) {
+    throw new HttpError(503, 'Invoice download is temporarily unavailable.');
+  }
+
+  const order = await Order.findOne({ razorpayOrderId: orderId, status: 'paid' });
+  if (!order) {
+    throw new HttpError(404, 'Paid invoice not found.');
+  }
+
+  const data = toEmailData(order);
+  const buffer = await buildInvoicePdf(data);
+  if (!order.invoicePdfGeneratedAt) {
+    await Order.updateOne({ _id: order._id }, { $set: { invoicePdfGeneratedAt: new Date() } });
+  }
+  return { buffer, filename: invoiceFilename(order.receipt) };
+}
+
+export async function resendInvoiceEmail(orderId: string): Promise<void> {
+  if (!isDatabaseReady()) {
+    throw new HttpError(503, 'Email resend is temporarily unavailable.');
+  }
+  const order = await Order.findOne({ razorpayOrderId: orderId, status: 'paid' });
+  if (!order) throw new HttpError(404, 'Paid order not found.');
+
+  await Order.updateOne({ _id: order._id }, { $set: { receiptEmailSentAt: null } });
+  await sendPaymentEmails(orderId);
 }
 
 type RazorpayWebhookEvent = {

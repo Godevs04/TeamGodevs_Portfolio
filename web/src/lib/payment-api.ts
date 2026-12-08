@@ -16,9 +16,11 @@ export type CreateOrderRequest = {
   amount?: number;
   currency?: 'INR';
   item?: { id?: string; name: string; code?: string; tier?: number };
-  customer: PaymentCustomer;
+  customer?: PaymentCustomer;
   notes?: string;
   referralCode?: string;
+  enrollmentId?: string;
+  checkoutKey?: string;
 };
 
 export type CreateOrderResponse = {
@@ -31,6 +33,8 @@ export type CreateOrderResponse = {
   subtotal: number;
   discount: number;
   referral_code: string | null;
+  enrollment_id: string | null;
+  reused: boolean;
 };
 
 export type VerifyPaymentResponse = {
@@ -38,6 +42,8 @@ export type VerifyPaymentResponse = {
   verified: true;
   order_id: string;
   payment_id: string;
+  receipt: string | null;
+  invoice_token: string | null;
 };
 
 export type ValidateReferralRequest = {

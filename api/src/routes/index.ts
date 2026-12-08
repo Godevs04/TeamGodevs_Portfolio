@@ -1,15 +1,34 @@
 import { Router } from 'express';
+import {
+  adminDashboardHandler,
+  adminDownloadInvoiceHandler,
+  adminExportEnrollmentsHandler,
+  adminGetEnrollmentHandler,
+  adminListEnrollmentsHandler,
+  adminLoginHandler,
+  adminLogoutHandler,
+  adminMeHandler,
+  adminResendInvoiceHandler,
+  adminUpdateEnrollmentHandler,
+} from '../controllers/admin.controller.js';
 import { submitContact } from '../controllers/contact.controller.js';
+import {
+  createEnrollmentHandler,
+  getEnrollmentHandler,
+  resumeEnrollmentHandler,
+} from '../controllers/enrollment.controller.js';
 import { getGeo } from '../controllers/geo.controller.js';
 import { getHealth } from '../controllers/health.controller.js';
 import { listLaunchOffers } from '../controllers/offer.controller.js';
 import {
   createOrderHandler,
+  downloadInvoiceHandler,
   getOrderHandler,
   paymentFailedHandler,
   validateReferralHandler,
   verifyPaymentHandler,
 } from '../controllers/payment.controller.js';
+import { requireAdmin } from '../middleware/require-admin.js';
 import { contactLimiter, paymentLimiter } from '../middleware/rate-limiters.js';
 
 export const apiRouter = Router();
@@ -25,3 +44,19 @@ apiRouter.post('/create-order', paymentLimiter, createOrderHandler);
 apiRouter.post('/verify-payment', paymentLimiter, verifyPaymentHandler);
 apiRouter.post('/payment-failed', paymentLimiter, paymentFailedHandler);
 apiRouter.get('/orders/:orderId', paymentLimiter, getOrderHandler);
+apiRouter.get('/orders/:orderId/invoice.pdf', paymentLimiter, downloadInvoiceHandler);
+
+apiRouter.post('/enrollments', paymentLimiter, createEnrollmentHandler);
+apiRouter.post('/enrollments/resume', paymentLimiter, resumeEnrollmentHandler);
+apiRouter.get('/enrollments/:enrollmentId', paymentLimiter, getEnrollmentHandler);
+
+apiRouter.post('/admin/login', paymentLimiter, adminLoginHandler);
+apiRouter.post('/admin/logout', adminLogoutHandler);
+apiRouter.get('/admin/me', adminMeHandler);
+apiRouter.get('/admin/dashboard', requireAdmin, adminDashboardHandler);
+apiRouter.get('/admin/enrollments', requireAdmin, adminListEnrollmentsHandler);
+apiRouter.get('/admin/enrollments/export.csv', requireAdmin, adminExportEnrollmentsHandler);
+apiRouter.get('/admin/enrollments/:id', requireAdmin, adminGetEnrollmentHandler);
+apiRouter.patch('/admin/enrollments/:id', requireAdmin, adminUpdateEnrollmentHandler);
+apiRouter.post('/admin/enrollments/:id/resend-invoice', requireAdmin, adminResendInvoiceHandler);
+apiRouter.get('/admin/enrollments/:id/invoice.pdf', requireAdmin, adminDownloadInvoiceHandler);

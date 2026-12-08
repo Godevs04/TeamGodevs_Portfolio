@@ -34,11 +34,14 @@ export function buildOpenApiDocument(serverUrl: string) {
       description: [
         'Backend for [teamgodevs.in](https://www.teamgodevs.in): contact inquiries, visitor geo pricing and Razorpay payments.',
         '',
-        '## Payment flow',
-        '1. `POST /api/create-order` — the server prices the item and creates a Razorpay order.',
-        '2. Open Razorpay Checkout in the browser with the returned `order_id` and `key_id`.',
-        '3. `POST /api/verify-payment` with the three `razorpay_*` fields from the checkout success handler.',
-        '4. On failure, report it with `POST /api/payment-failed` (best-effort; the webhook also records it).',
+        '## Student project flow',
+        '1. `POST /api/enrollments` — multi-step intake creates a student record + `checkout_key`.',
+        '2. `POST /api/create-order` with `enrollmentId` + `checkoutKey` (reuses unpaid Razorpay orders within TTL).',
+        '3. Razorpay Checkout → `POST /api/verify-payment` (returns `invoice_token`).',
+        '4. Download PDF via `GET /api/orders/{orderId}/invoice.pdf?token=…` (also emailed as attachment).',
+        '',
+        '## Admin',
+        '`POST /api/admin/login` sets an httpOnly session cookie. Protects `/api/admin/*` student CRM routes.',
         '',
         'All amounts are in the smallest currency unit (paise). Errors always look like `{ "ok": false, "message": "…" }`.',
       ].join('\n'),
@@ -49,7 +52,9 @@ export function buildOpenApiDocument(serverUrl: string) {
       { name: 'System', description: 'Health and service status.' },
       { name: 'Contact', description: 'Website contact / project inquiry form.' },
       { name: 'Geo', description: 'Visitor country detection for regional pricing.' },
-      { name: 'Payments', description: 'Razorpay Standard Checkout — order creation, verification and status.' },
+      { name: 'Enrollments', description: 'Student intake before checkout.' },
+      { name: 'Payments', description: 'Razorpay Standard Checkout — order creation, verification and invoices.' },
+      { name: 'Admin', description: 'Password-protected studio console APIs (cookie session).' },
       { name: 'Webhooks', description: 'Server-to-server callbacks from Razorpay.' },
     ],
     paths: {
@@ -366,6 +371,99 @@ export function buildOpenApiDocument(serverUrl: string) {
               description: 'Database not connected.',
               content: json(ref('ErrorResponse'), { ok: false, message: 'Order lookup is temporarily unavailable.' }),
             },
+          },
+        },
+      },
+      '/api/enrollments': {
+        post: {
+          tags: ['Enrollments'],
+          operationId: 'createEnrollment',
+          summary: 'Create student intake',
+          description: 'Saves the multi-step student form and returns `enrollment_id` + `checkout_key` for payment.',
+          responses: {
+            '201': { description: 'Enrollment created', content: json(ref('OkResponse')) },
+            '400': { description: 'Validation error', content: json(ref('ErrorResponse')) },
+            ...paymentErrors,
+          },
+        },
+      },
+      '/api/enrollments/resume': {
+        post: {
+          tags: ['Enrollments'],
+          operationId: 'resumeEnrollment',
+          summary: 'Resume unpaid enrollment',
+          description: 'Lookup by email + phone for an open intake so the student can continue to payment.',
+          responses: {
+            '200': { description: 'Open enrollment found', content: json(ref('OkResponse')) },
+            '404': { description: 'No open enrollment', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/enrollments/{enrollmentId}': {
+        get: {
+          tags: ['Enrollments'],
+          operationId: 'getEnrollment',
+          summary: 'Load enrollment for checkout',
+          parameters: [
+            { name: 'enrollmentId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'key', in: 'query', required: true, schema: { type: 'string' }, description: 'checkout_key' },
+          ],
+          responses: {
+            '200': { description: 'Enrollment', content: json(ref('OkResponse')) },
+            '404': { description: 'Not found', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/orders/{orderId}/invoice.pdf': {
+        get: {
+          tags: ['Payments'],
+          operationId: 'downloadInvoicePdf',
+          summary: 'Download invoice PDF',
+          parameters: [
+            { name: 'orderId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'token', in: 'query', required: true, schema: { type: 'string' }, description: 'HMAC invoice token from verify-payment' },
+          ],
+          responses: {
+            '200': { description: 'PDF bytes', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+            '401': { description: 'Invalid token', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/login': {
+        post: {
+          tags: ['Admin'],
+          operationId: 'adminLogin',
+          summary: 'Admin sign-in',
+          description: 'Sets httpOnly `tg_admin_session` cookie when `ADMIN_PASSWORD` matches.',
+          responses: {
+            '200': { description: 'Signed in', content: json(ref('OkResponse')) },
+            '401': { description: 'Bad password', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/dashboard': {
+        get: {
+          tags: ['Admin'],
+          operationId: 'adminDashboard',
+          summary: 'Admin KPI snapshot',
+          responses: {
+            '200': { description: 'Stats', content: json(ref('OkResponse')) },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/enrollments': {
+        get: {
+          tags: ['Admin'],
+          operationId: 'adminListEnrollments',
+          summary: 'List student enrollments',
+          parameters: [
+            { name: 'q', in: 'query', schema: { type: 'string' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Paged enrollments', content: json(ref('OkResponse')) },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
           },
         },
       },

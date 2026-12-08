@@ -202,7 +202,7 @@ const PricePanel = ({ project, showForm, sent, onToggleForm, onSent }: PricePane
                 onClick={() => captureEvent('student_project_pay_clicked', { project_id: project.id })}
               >
                 <Lock aria-hidden />
-                Pay {formatINR(project.price)} online
+                Enroll & pay {formatINR(project.price)}
               </Link>
             </Button>
           )}
@@ -441,7 +441,7 @@ const StudentProjectDialog = ({ project, open, onOpenChange }: StudentProjectDia
                     }
                   >
                     <Lock aria-hidden />
-                    Pay now
+                    Enroll & pay
                   </Link>
                 </Button>
               </div>

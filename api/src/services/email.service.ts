@@ -13,11 +13,18 @@ function getResend(): Resend | null {
   return client;
 }
 
+export type EmailAttachment = {
+  filename: string;
+  content: string; // base64
+  contentType?: string;
+};
+
 export type OutgoingEmail = {
   to: string[];
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 };
 
 export type SendEmailsResult = { ok: true } | { ok: false; error: unknown };
@@ -35,6 +42,15 @@ export async function sendEmails(emails: OutgoingEmail[]): Promise<SendEmailsRes
         subject: email.subject,
         html: email.html,
         ...(email.replyTo ? { replyTo: email.replyTo } : {}),
+        ...(email.attachments?.length
+          ? {
+              attachments: email.attachments.map((file) => ({
+                filename: file.filename,
+                content: file.content,
+                contentType: file.contentType,
+              })),
+            }
+          : {}),
       })
     )
   );

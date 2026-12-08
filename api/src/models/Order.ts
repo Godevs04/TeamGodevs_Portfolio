@@ -7,8 +7,11 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 const orderSchema = new Schema(
   {
     razorpayOrderId: { type: String, required: true, unique: true },
-    razorpayPaymentId: { type: String, default: null },
+    razorpayPaymentId: { type: String, default: null, sparse: true, unique: true },
     razorpaySignature: { type: String, default: null },
+    enrollmentId: { type: Schema.Types.ObjectId, ref: 'Enrollment', default: null, index: true },
+    /** Set once invoice PDF has been generated for email/download. */
+    invoicePdfGeneratedAt: { type: Date, default: null },
     /** Final charge in the smallest currency unit (paise), after any referral discount. */
     amount: { type: Number, required: true, min: 100 },
     /** Catalog / entered amount before discount (paise). */

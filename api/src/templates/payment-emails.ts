@@ -1,6 +1,6 @@
 import { PAYMENT_PURPOSE_LABELS, type PaymentPurpose } from '../constants/catalog.js';
 import { formatMinorAmount } from '../utils/pricing.js';
-import { SITE_URL, detailRow, escapeHtml, firstName, renderEmailLayout } from './layout.js';
+import { SITE_EMAIL, SITE_URL, escapeHtml, firstName } from './layout.js';
 
 export type PaymentEmailData = {
   orderId: string;
@@ -8,6 +8,9 @@ export type PaymentEmailData = {
   receipt: string;
   amount: number;
   currency: string;
+  subtotal?: number | null;
+  discountPaise?: number | null;
+  referralCode?: string | null;
   purpose: PaymentPurpose;
   itemName: string;
   itemCode?: string | null;
@@ -16,43 +19,177 @@ export type PaymentEmailData = {
   paidAt: Date;
 };
 
-const PAYMENT_FOOTER_NOTE = `You are receiving this because a payment was made on
-          <a href="${SITE_URL}" style="color:#64748b;text-decoration:underline;">teamgodevs.in</a>.`;
+const LOGO_URL = `${SITE_URL}/Logo_1.png`;
+const FONT =
+  "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 function formatPaidAt(date: Date): string {
   return new Intl.DateTimeFormat('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
     timeZone: 'Asia/Kolkata',
   }).format(date);
 }
 
-function paymentRows(data: PaymentEmailData): string {
-  return [
-    detailRow('Amount', formatMinorAmount(data.amount, data.currency)),
-    detailRow('For', data.itemCode ? `${data.itemName} (${data.itemCode})` : data.itemName),
-    detailRow('Payment ID', data.paymentId),
-    detailRow('Order ID', data.orderId),
-    detailRow('Receipt', data.receipt),
-    detailRow('Paid on', `${formatPaidAt(data.paidAt)} IST`),
-  ].join('');
+function money(paise: number, currency: string): string {
+  return escapeHtml(formatMinorAmount(paise, currency));
 }
 
-function summaryCard(title: string, rows: string): string {
+function invoiceShell(options: {
+  preheader: string;
+  title: string;
+  eyebrow: string;
+  body: string;
+  footerNote: string;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>${escapeHtml(options.title)}</title>
+</head>
+<body style="margin:0;padding:0;background:#0b1220;-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(options.preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0b1220;padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#fafaf8;border-radius:4px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.35);">
+          <tr>
+            <td style="height:4px;background:#16a34a;font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:36px 40px 28px;border-bottom:1px solid #e8e6e1;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td valign="top" style="width:56%;">
+                    <img src="${LOGO_URL}" alt="TeamGoDevs" width="48" height="48" style="display:block;width:48px;height:48px;border-radius:10px;" />
+                    <p style="margin:14px 0 0;font-family:${FONT};font-size:18px;font-weight:700;letter-spacing:-0.02em;color:#111827;">TeamGoDevs</p>
+                    <p style="margin:4px 0 0;font-family:${FONT};font-size:12px;line-height:1.55;color:#6b7280;">
+                      Digital product studio<br/>HSR Layout, Bengaluru · India
+                    </p>
+                  </td>
+                  <td valign="top" align="right" style="width:44%;">
+                    <p style="margin:0;font-family:${FONT};font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#16a34a;">
+                      ${escapeHtml(options.eyebrow)}
+                    </p>
+                    <p style="margin:8px 0 0;font-family:${FONT};font-size:26px;font-weight:700;letter-spacing:-0.03em;color:#111827;">
+                      ${escapeHtml(options.title)}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 40px 8px;font-family:${FONT};">
+              ${options.body}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 40px 36px;border-top:1px solid #e8e6e1;">
+              <p style="margin:0;font-family:${FONT};font-size:12px;line-height:1.7;color:#6b7280;text-align:center;">
+                Questions? Reply to this email or write to
+                <a href="mailto:${SITE_EMAIL}" style="color:#16a34a;text-decoration:none;font-weight:600;">${SITE_EMAIL}</a>
+                · <a href="${SITE_URL}" style="color:#16a34a;text-decoration:none;font-weight:600;">teamgodevs.in</a>
+              </p>
+              <p style="margin:16px 0 0;font-family:${FONT};font-size:11px;line-height:1.6;color:#9ca3af;text-align:center;">
+                ${options.footerNote}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+function metaBlock(data: PaymentEmailData): string {
   return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #d1fae5;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 100%);">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;">
       <tr>
-        <td style="padding:18px 20px;border-bottom:1px solid #d1fae5;">
-          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#059669;">
-            ${escapeHtml(title)}
+        <td valign="top" width="50%" style="padding-right:12px;">
+          <p style="margin:0 0 8px;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#9ca3af;">Billed to</p>
+          <p style="margin:0;font-family:${FONT};font-size:15px;font-weight:700;color:#111827;">${escapeHtml(data.customer.name)}</p>
+          <p style="margin:6px 0 0;font-family:${FONT};font-size:13px;line-height:1.6;color:#4b5563;">
+            ${escapeHtml(data.customer.email)}<br/>
+            ${escapeHtml(data.customer.phone)}
+            ${data.customer.college ? `<br/>${escapeHtml(data.customer.college)}` : ''}
           </p>
+        </td>
+        <td valign="top" width="50%" style="padding-left:12px;">
+          <p style="margin:0 0 8px;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#9ca3af;">Invoice details</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td style="padding:3px 0;font-family:${FONT};font-size:12px;color:#6b7280;">Invoice no.</td>
+              <td align="right" style="padding:3px 0;font-family:${FONT};font-size:12px;font-weight:600;color:#111827;">${escapeHtml(data.receipt)}</td>
+            </tr>
+            <tr>
+              <td style="padding:3px 0;font-family:${FONT};font-size:12px;color:#6b7280;">Paid on</td>
+              <td align="right" style="padding:3px 0;font-family:${FONT};font-size:12px;font-weight:600;color:#111827;">${escapeHtml(formatPaidAt(data.paidAt))} IST</td>
+            </tr>
+            <tr>
+              <td style="padding:3px 0;font-family:${FONT};font-size:12px;color:#6b7280;">Payment ID</td>
+              <td align="right" style="padding:3px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;color:#111827;">${escapeHtml(data.paymentId)}</td>
+            </tr>
+            <tr>
+              <td style="padding:3px 0;font-family:${FONT};font-size:12px;color:#6b7280;">Order ID</td>
+              <td align="right" style="padding:3px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;color:#111827;">${escapeHtml(data.orderId)}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+function lineItems(data: PaymentEmailData): string {
+  const subtotal = data.subtotal && data.subtotal > 0 ? data.subtotal : data.amount;
+  const discount = data.discountPaise && data.discountPaise > 0 ? data.discountPaise : 0;
+  const itemLabel = data.itemCode ? `${data.itemName} · ${data.itemCode}` : data.itemName;
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+      <tr>
+        <td style="padding:0 0 10px;border-bottom:1px solid #e8e6e1;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#9ca3af;">Description</td>
+        <td align="right" style="padding:0 0 10px;border-bottom:1px solid #e8e6e1;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#9ca3af;">Amount</td>
+      </tr>
+      <tr>
+        <td style="padding:16px 0;border-bottom:1px solid #f3f1ec;font-family:${FONT};font-size:14px;line-height:1.5;color:#111827;">
+          <strong>${escapeHtml(itemLabel)}</strong><br/>
+          <span style="color:#6b7280;font-size:12px;">${escapeHtml(PAYMENT_PURPOSE_LABELS[data.purpose])} · Paid online via Razorpay</span>
+        </td>
+        <td align="right" valign="top" style="padding:16px 0;border-bottom:1px solid #f3f1ec;font-family:${FONT};font-size:14px;font-weight:600;color:#111827;">
+          ${money(subtotal, data.currency)}
+        </td>
+      </tr>
+      ${
+        discount > 0
+          ? `<tr>
+        <td style="padding:14px 0;border-bottom:1px solid #f3f1ec;font-family:${FONT};font-size:14px;color:#166534;">
+          Discount${data.referralCode ? ` · ${escapeHtml(data.referralCode)}` : ''}
+        </td>
+        <td align="right" style="padding:14px 0;border-bottom:1px solid #f3f1ec;font-family:${FONT};font-size:14px;font-weight:600;color:#166534;">
+          −${money(discount, data.currency)}
+        </td>
+      </tr>`
+          : ''
+      }
+      <tr>
+        <td style="padding:20px 0 0;font-family:${FONT};font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#111827;">Total paid</td>
+        <td align="right" style="padding:20px 0 0;font-family:${FONT};font-size:22px;font-weight:700;letter-spacing:-0.02em;color:#111827;">
+          ${money(data.amount, data.currency)}
         </td>
       </tr>
       <tr>
-        <td style="padding:8px 20px 20px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            ${rows}
-          </table>
+        <td colspan="2" style="padding:6px 0 0;font-family:${FONT};font-size:11px;color:#16a34a;text-align:right;font-weight:600;">
+          Status · Paid in full
         </td>
       </tr>
     </table>
@@ -63,62 +200,55 @@ export function buildPaymentReceiptEmailHtml(data: PaymentEmailData): string {
   const name = firstName(data.customer.name);
   const amount = formatMinorAmount(data.amount, data.currency);
 
-  const body = `
-    ${summaryCard('Payment receipt', paymentRows(data))}
+  const notes = data.notes
+    ? `<p style="margin:24px 0 0;padding:14px 16px;background:#f3f1ec;border-radius:2px;font-family:${FONT};font-size:13px;line-height:1.65;color:#4b5563;"><strong style="color:#111827;">Your note:</strong> ${escapeHtml(data.notes)}</p>`
+    : '';
 
-    <p style="margin:20px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#475569;">
-      Our team will reach out on your email or WhatsApp within 24 hours to confirm the delivery timeline.
-      Keep the payment ID above for your records — quote it if you contact us about this order.
+  const body = `
+    <p style="margin:0 0 24px;font-family:${FONT};font-size:15px;line-height:1.7;color:#374151;">
+      Hi ${escapeHtml(name)}, thank you for your payment. This is your official invoice from TeamGoDevs for
+      <strong style="color:#111827;">${escapeHtml(data.itemName)}</strong>.
+    </p>
+    ${metaBlock(data)}
+    ${lineItems(data)}
+    ${notes}
+    <p style="margin:28px 0 0;font-family:${FONT};font-size:13px;line-height:1.7;color:#6b7280;">
+      Our team will contact you within 24 hours on email or WhatsApp to confirm next steps.
+      Please keep this invoice for your records.
     </p>
   `;
 
-  return renderEmailLayout({
-    preheader: `Payment of ${amount} received — thank you, ${name}!`,
-    eyebrow: 'Payment successful',
-    headline: `Thanks, ${name}!`,
-    intro: `We've received your payment of <strong style="color:#059669;">${escapeHtml(amount)}</strong> for <strong style="color:#0f172a;">${escapeHtml(data.itemName)}</strong>.`,
+  return invoiceShell({
+    preheader: `Invoice ${data.receipt} · ${amount} paid — thank you, ${name}`,
+    title: 'Invoice',
+    eyebrow: 'Payment received',
     body,
-    footerNote: PAYMENT_FOOTER_NOTE,
+    footerNote: `Sent because a payment was completed on <a href="${SITE_URL}" style="color:#9ca3af;">teamgodevs.in</a>.`,
   });
 }
 
 export function buildPaymentTeamEmailHtml(data: PaymentEmailData): string {
   const amount = formatMinorAmount(data.amount, data.currency);
 
-  const customerRows = [
-    detailRow('Name', data.customer.name),
-    detailRow('Email', data.customer.email, true),
-    detailRow('Phone', data.customer.phone),
-    ...(data.customer.college ? [detailRow('College', data.customer.college)] : []),
-    detailRow('Type', PAYMENT_PURPOSE_LABELS[data.purpose]),
-  ].join('');
-
   const notes = data.notes
-    ? `
-    <div style="margin-top:20px;padding:20px;border-radius:18px;background:#f8fafc;border:1px solid #e2e8f0;">
-      <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#64748b;">
-        Notes from customer
-      </p>
-      <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.75;color:#334155;white-space:pre-wrap;">
-        ${escapeHtml(data.notes)}
-      </p>
-    </div>`
+    ? `<p style="margin:24px 0 0;padding:14px 16px;background:#f3f1ec;border-radius:2px;font-family:${FONT};font-size:13px;line-height:1.65;color:#4b5563;"><strong style="color:#111827;">Customer notes:</strong> ${escapeHtml(data.notes)}</p>`
     : '';
 
   const body = `
-    ${summaryCard('Payment', paymentRows(data))}
-    <div style="margin-top:20px;">
-      ${summaryCard('Customer', customerRows)}
-    </div>
+    <p style="margin:0 0 24px;font-family:${FONT};font-size:15px;line-height:1.7;color:#374151;">
+      New online payment of <strong style="color:#111827;">${escapeHtml(amount)}</strong> from
+      <strong style="color:#111827;">${escapeHtml(data.customer.name)}</strong>. Follow up within 24 hours.
+    </p>
+    ${metaBlock(data)}
+    ${lineItems(data)}
     ${notes}
   `;
 
-  return renderEmailLayout({
-    preheader: `${amount} received from ${data.customer.name} — ${data.itemName}`,
+  return invoiceShell({
+    preheader: `${amount} paid · ${data.customer.name} · ${data.itemName}`,
+    title: 'Invoice copy',
     eyebrow: 'New payment',
-    headline: `${amount} received`,
-    intro: `<strong style="color:#0f172a;">${escapeHtml(data.customer.name)}</strong> just paid online for <strong style="color:#0f172a;">${escapeHtml(data.itemName)}</strong>. Reach out to confirm the delivery timeline.`,
     body,
-    footerNote: PAYMENT_FOOTER_NOTE,
+    footerNote: 'Internal copy of the customer invoice.',
   });
 }

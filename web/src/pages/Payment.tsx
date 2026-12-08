@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   CreditCard,
+  Download,
   Landmark,
   Loader2,
   Lock,
@@ -36,9 +37,16 @@ import {
   type StudentProject,
 } from '@/components/student-projects/data';
 import { useRazorpayCheckout } from '@/hooks/use-razorpay-checkout';
-import { ApiError } from '@/lib/api';
+import { ApiError, apiUrl } from '@/lib/api';
 import { captureEvent } from '@/lib/captureEvent';
-import { IS_PAYMENTS_ENABLED, PAYMENT_PATH, STUDENT_PROJECTS_PATH } from '@/lib/features';
+import { fetchEnrollment, type EnrollmentRecord } from '@/lib/enrollment-api';
+import {
+  ENROLL_PATH,
+  IS_PAYMENTS_ENABLED,
+  PAYMENT_PATH,
+  STUDENT_PROJECTS_PATH,
+  studentProjectPaymentUrl,
+} from '@/lib/features';
 import { fetchLaunchOffers, validateReferralCode, type LaunchOffer } from '@/lib/payment-api';
 import { SITE } from '@/lib/site';
 
@@ -95,6 +103,8 @@ function validate(form: FormState, project: StudentProject | null): string | nul
   return null;
 }
 
+const fieldClassName = 'payment-field';
+
 const Field = ({ id, label, children }: { id: string; label: string; children: ReactNode }) => (
   <div className="space-y-1.5">
     <Label htmlFor={id} className="text-sm font-medium text-foreground">
@@ -105,14 +115,28 @@ const Field = ({ id, label, children }: { id: string; label: string; children: R
 );
 
 const Payment = () => {
+  const navigate = useNavigate();
   const [params] = useSearchParams();
+  const enrollmentId = params.get('enrollment');
+  const checkoutKey = params.get('key');
   const projectId = params.get('project');
-  const project = useMemo(
+  const projectFromCatalog = useMemo(
     () => (projectId ? STUDENT_PROJECTS.find((p) => p.id === projectId) ?? null : null),
     [projectId]
   );
   const presetAmount = Number(params.get('amount'));
   const presetReferral = (params.get('ref') ?? params.get('referral') ?? '').toUpperCase();
+
+  const [enrollment, setEnrollment] = useState<EnrollmentRecord | null>(null);
+  const [enrollmentLoading, setEnrollmentLoading] = useState(Boolean(enrollmentId && checkoutKey));
+  const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
+
+  const project = useMemo((): StudentProject | null => {
+    if (enrollment?.project.id) {
+      return STUDENT_PROJECTS.find((p) => p.id === enrollment.project.id) ?? null;
+    }
+    return projectFromCatalog;
+  }, [enrollment, projectFromCatalog]);
 
   const [form, setForm] = useState<FormState>({
     name: '',
@@ -130,10 +154,28 @@ const Payment = () => {
   const [launchOffer, setLaunchOffer] = useState<LaunchOffer | null>(null);
   const { status, error, result, pay, reset, isBusy } = useRazorpayCheckout();
 
-  const subtotalInr = project ? project.price : Number(form.amount) || 0;
+  const lockedFromEnrollment = Boolean(enrollment);
+  const subtotalInr = enrollment?.amount_paise
+    ? enrollment.amount_paise / 100
+    : project
+      ? project.price
+      : Number(form.amount) || 0;
   const discountInr = referral ? Math.min(referral.discountInr, Math.max(0, subtotalInr - 1)) : 0;
   const totalInr = Math.max(0, subtotalInr - discountInr);
-  const itemName = project ? project.title : form.paymentFor.trim() || 'Custom payment';
+  const itemName = enrollment?.project.name || (project ? project.title : form.paymentFor.trim() || 'Custom payment');
+
+  const paidAtLabel = useMemo(
+    () =>
+      new Intl.DateTimeFormat('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [result?.paymentId]
+  );
 
   const update = (field: keyof FormState) => (value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -141,6 +183,50 @@ const Payment = () => {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, []);
+
+  // Student catalog checkouts must complete intake first.
+  useEffect(() => {
+    if (enrollmentId || !projectId) return;
+    navigate(`${studentProjectPaymentUrl(projectId)}${presetReferral ? `&ref=${encodeURIComponent(presetReferral)}` : ''}`, {
+      replace: true,
+    });
+  }, [enrollmentId, navigate, presetReferral, projectId]);
+
+  useEffect(() => {
+    if (!enrollmentId || !checkoutKey) return;
+    let cancelled = false;
+    setEnrollmentLoading(true);
+    void fetchEnrollment(enrollmentId, checkoutKey)
+      .then(({ enrollment: record }) => {
+        if (cancelled) return;
+        if (record.status === 'paid' || record.status === 'in_delivery' || record.status === 'delivered') {
+          setEnrollmentError('This enrollment is already paid.');
+          setEnrollment(record);
+          return;
+        }
+        setEnrollment(record);
+        setForm((prev) => ({
+          ...prev,
+          name: record.student.name,
+          email: record.student.email,
+          phone: record.student.phone,
+          college: [record.student.college, record.student.course, record.student.year_or_semester]
+            .filter(Boolean)
+            .join(' · '),
+          notes: [record.customizations, record.notes].filter(Boolean).join('\n\n'),
+        }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setEnrollmentError(err instanceof ApiError ? err.message : 'Could not load enrollment.');
+      })
+      .finally(() => {
+        if (!cancelled) setEnrollmentLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutKey, enrollmentId]);
 
   useEffect(() => {
     if (!IS_PAYMENTS_ENABLED) return;
@@ -198,7 +284,7 @@ const Payment = () => {
     setReferralBusy(true);
     setReferralError(null);
     try {
-      const result = await validateReferralCode({
+      const validated = await validateReferralCode({
         code,
         purpose: project ? 'student-project' : 'custom',
         ...(project
@@ -208,32 +294,32 @@ const Payment = () => {
             : {}),
       });
       setReferral({
-        code: result.code,
-        label: result.label,
-        discountInr: result.discount_inr,
-        remaining: result.remaining,
-        limit: result.limit,
+        code: validated.code,
+        label: validated.label,
+        discountInr: validated.discount_inr,
+        remaining: validated.remaining,
+        limit: validated.limit,
       });
-      setForm((prev) => ({ ...prev, referralCode: result.code }));
-      if (typeof result.remaining === 'number' && typeof result.limit === 'number') {
+      setForm((prev) => ({ ...prev, referralCode: validated.code }));
+      if (typeof validated.remaining === 'number' && typeof validated.limit === 'number') {
         setLaunchOffer((prev) =>
-          prev && prev.code === result.code
+          prev && prev.code === validated.code
             ? {
                 ...prev,
-                remaining: result.remaining ?? prev.remaining,
-                used: result.used ?? prev.used,
-                available: (result.remaining ?? 0) > 0,
+                remaining: validated.remaining ?? prev.remaining,
+                used: validated.used ?? prev.used,
+                available: (validated.remaining ?? 0) > 0,
               }
             : prev
         );
       }
       const remainingNote =
-        typeof result.remaining === 'number' ? ` · ${result.remaining} of ${result.limit} left` : '';
-      toast.success(`Saved ${formatINR(result.discount_inr)} with ${result.code}${remainingNote}`);
+        typeof validated.remaining === 'number' ? ` · ${validated.remaining} of ${validated.limit} left` : '';
+      toast.success(`Saved ${formatINR(validated.discount_inr)} with ${validated.code}${remainingNote}`);
       captureEvent('referral_applied', {
-        code: result.code,
-        discount: result.discount_inr,
-        remaining: result.remaining,
+        code: validated.code,
+        discount: validated.discount_inr,
+        remaining: validated.remaining,
       });
     } catch (err) {
       setReferral(null);
@@ -265,38 +351,68 @@ const Payment = () => {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const validationError = validate(form, project);
-    if (validationError) {
-      toast.error(validationError);
+    if (isBusy) return;
+
+    if (enrollment?.status === 'paid') {
+      toast.error('This enrollment is already paid.');
       return;
     }
 
+    if (enrollmentId && checkoutKey) {
+      if (!enrollment) {
+        toast.error(enrollmentError ?? 'Enrollment is still loading.');
+        return;
+      }
+    } else {
+      const validationError = validate(form, project);
+      if (validationError) {
+        toast.error(validationError);
+        return;
+      }
+    }
+
     captureEvent('payment_started', {
-      purpose: project ? 'student-project' : 'custom',
+      purpose: project || enrollment ? 'student-project' : 'custom',
       amount: totalInr,
       referral_code: referral?.code,
+      enrollment_id: enrollmentId,
     });
 
     await pay(
       {
-        purpose: project ? 'student-project' : 'custom',
-        ...(project ? {} : { amount: Math.round(Number(form.amount) * 100) }),
+        purpose: project || enrollment ? 'student-project' : 'custom',
+        ...(project || enrollment ? {} : { amount: Math.round(Number(form.amount) * 100) }),
         currency: 'INR',
-        item: project
-          ? { id: project.id, name: project.title, code: project.code, tier: project.tier }
-          : { name: form.paymentFor.trim() },
-        customer: {
-          name: form.name.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim(),
-          ...(form.college.trim() ? { college: form.college.trim() } : {}),
-        },
-        ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+        ...(enrollmentId && checkoutKey
+          ? { enrollmentId, checkoutKey }
+          : {
+              item: project
+                ? { id: project.id, name: project.title, code: project.code, tier: project.tier }
+                : { name: form.paymentFor.trim() },
+              customer: {
+                name: form.name.trim(),
+                email: form.email.trim(),
+                phone: form.phone.trim(),
+                ...(form.college.trim() ? { college: form.college.trim() } : {}),
+              },
+              ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+            }),
         ...(referral?.code ? { referralCode: referral.code } : {}),
       },
-      { description: project ? `${project.code} · ${project.title}` : itemName }
+      {
+        description: enrollment
+          ? `${enrollment.project.code ?? ''} · ${enrollment.project.name}`.trim()
+          : project
+            ? `${project.code} · ${project.title}`
+            : itemName,
+      }
     );
   };
+
+  const invoiceDownloadUrl =
+    result?.invoiceToken && result.orderId
+      ? apiUrl(`/api/orders/${encodeURIComponent(result.orderId)}/invoice.pdf?token=${encodeURIComponent(result.invoiceToken)}`)
+      : null;
 
   const helpUrl = buildWhatsAppUrl(
     result
@@ -312,6 +428,10 @@ const Payment = () => {
         : status === 'verifying'
           ? 'Verifying payment…'
           : `Pay ${totalInr > 0 ? formatAmount(totalInr) : ''} securely`;
+
+  const invoiceSubtotal = result ? result.subtotal / 100 : subtotalInr;
+  const invoiceDiscount = result ? result.discount / 100 : discountInr;
+  const invoiceTotal = result ? result.amount / 100 : totalInr;
 
   return (
     <>
@@ -336,38 +456,89 @@ const Payment = () => {
         <main id="main-content" className="relative pb-20 pt-28 sm:pt-32">
           <PageContainer>
             {status === 'success' && result ? (
-              <section className="mx-auto max-w-xl overflow-hidden rounded-[1.75rem] border border-primary/25 bg-card/80 p-6 text-center shadow-soft backdrop-blur-sm sm:p-10">
-                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 ring-8 ring-primary/5">
-                  <CheckCircle2 className="h-9 w-9 text-primary" aria-hidden />
-                </span>
-                <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Payment successful</h1>
-                <p className="mt-2 text-muted-foreground">
-                  Thank you, {form.name.trim().split(/\s+/)[0]}! We&apos;ve received{' '}
-                  <span className="font-semibold text-foreground">{formatAmount(result.amount / 100)}</span> for{' '}
-                  <span className="font-semibold text-foreground">{itemName}</span>.
-                </p>
+              <section className="mx-auto max-w-2xl overflow-hidden rounded-[1.75rem] border border-primary/25 bg-card/90 shadow-soft backdrop-blur-sm">
+                <div className="bg-gradient-to-br from-primary/[0.14] via-transparent to-transparent px-6 pb-2 pt-8 text-center sm:px-10 sm:pt-10">
+                  <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 ring-8 ring-primary/5">
+                    <CheckCircle2 className="h-9 w-9 text-primary" aria-hidden />
+                  </span>
+                  <p className="mt-5 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Invoice · Paid</p>
+                  <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Payment successful</h1>
+                  <p className="mx-auto mt-2 max-w-md text-muted-foreground">
+                    Thank you, {form.name.trim().split(/\s+/)[0]}! We&apos;ve emailed this invoice to{' '}
+                    <span className="font-medium text-foreground">{form.email.trim()}</span>.
+                  </p>
+                </div>
 
-                <dl className="mt-6 divide-y divide-border rounded-2xl border border-border bg-background/80 text-left text-sm">
-                  {[
-                    ['Payment ID', result.paymentId],
-                    ['Order ID', result.orderId],
-                    ['Receipt', result.receipt],
-                    ...(referral ? ([['Referral', referral.code]] as const) : []),
-                  ].map(([label, value]) => (
-                    <div key={label} className="flex items-center justify-between gap-4 px-4 py-3">
-                      <dt className="text-muted-foreground">{label}</dt>
-                      <dd className="break-all font-mono text-xs font-medium text-foreground sm:text-sm">{value}</dd>
+                <div className="grid gap-6 border-y border-border/70 px-6 py-6 sm:grid-cols-2 sm:px-10">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Billed to</p>
+                    <p className="mt-2 font-semibold text-foreground">{form.name.trim()}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{form.email.trim()}</p>
+                    <p className="text-sm text-muted-foreground">{form.phone.trim()}</p>
+                  </div>
+                  <div className="sm:text-right">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Details</p>
+                    <dl className="mt-2 space-y-1 text-sm">
+                      <div className="flex justify-between gap-3 sm:justify-end">
+                        <dt className="text-muted-foreground">Invoice</dt>
+                        <dd className="font-medium text-foreground">{result.receipt}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3 sm:justify-end">
+                        <dt className="text-muted-foreground">Paid on</dt>
+                        <dd className="font-medium text-foreground">{paidAtLabel}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3 sm:justify-end">
+                        <dt className="text-muted-foreground">Payment ID</dt>
+                        <dd className="max-w-[12rem] break-all font-mono text-xs font-medium text-foreground">{result.paymentId}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+
+                <div className="px-6 py-6 sm:px-10">
+                  <div className="flex justify-between border-b border-border/70 pb-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    <span>Item</span>
+                    <span>Amount</span>
+                  </div>
+                  <div className="flex items-start justify-between gap-4 border-b border-border/50 py-4">
+                    <div>
+                      <p className="font-semibold text-foreground">{itemName}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {project ? `${project.code} · ${DOMAIN_BY_ID[project.domain].label}` : 'Custom payment'}
+                      </p>
                     </div>
-                  ))}
-                </dl>
+                    <p className="font-medium tabular-nums text-foreground">{formatAmount(invoiceSubtotal)}</p>
+                  </div>
+                  {invoiceDiscount > 0 && (
+                    <div className="flex justify-between gap-4 border-b border-border/50 py-3 text-primary">
+                      <span className="text-sm">
+                        Discount{(result.referralCode || referral?.code) ? ` · ${result.referralCode ?? referral?.code}` : ''}
+                      </span>
+                      <span className="font-medium tabular-nums">−{formatAmount(invoiceDiscount)}</span>
+                    </div>
+                  )}
+                  <div className="mt-5 flex items-end justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">Total paid</p>
+                      <p className="mt-1 flex items-center gap-1.5 text-sm text-primary">
+                        <CheckCircle2 className="h-4 w-4" aria-hidden />
+                        Paid in full
+                      </p>
+                    </div>
+                    <p className="text-3xl font-bold tracking-tight tabular-nums text-foreground">{formatAmount(invoiceTotal)}</p>
+                  </div>
+                </div>
 
-                <p className="mt-5 text-sm text-muted-foreground">
-                  A receipt has been sent to <span className="font-medium text-foreground">{form.email.trim()}</span>. Our
-                  team will contact you within 24 hours to confirm the next steps.
-                </p>
-
-                <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-                  <Button asChild variant="cta">
+                <div className="flex flex-col gap-2.5 border-t border-border/70 bg-muted/20 px-6 py-6 sm:flex-row sm:justify-center sm:px-10">
+                  {invoiceDownloadUrl && (
+                    <Button asChild variant="cta">
+                      <a href={invoiceDownloadUrl} download>
+                        <Download aria-hidden />
+                        Download invoice PDF
+                      </a>
+                    </Button>
+                  )}
+                  <Button asChild variant={invoiceDownloadUrl ? 'ctaOutline' : 'cta'}>
                     <Link to="/">Back to home</Link>
                   </Button>
                   <Button asChild variant="ctaOutline">
@@ -386,13 +557,32 @@ const Payment = () => {
                     Encrypted checkout · Razorpay
                   </span>
                   <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                    {project ? 'Complete your order' : 'Make a payment'}
+                    {lockedFromEnrollment ? 'Pay for your project' : project ? 'Complete your order' : 'Make a payment'}
                   </h1>
                   <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-                    Pay with UPI, cards, netbanking or wallets. Have a GoDevs referral code? Apply it below for an
-                    instant discount.
+                    {lockedFromEnrollment
+                      ? 'Your intake details are locked in. Apply a referral code if you have one, then pay securely.'
+                      : 'Pay with UPI, cards, netbanking or wallets. Have a GoDevs referral code? Apply it below for an instant discount.'}
                   </p>
                 </header>
+
+                {enrollmentLoading && (
+                  <p className="mx-auto mt-8 flex max-w-3xl items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    Loading your enrollment…
+                  </p>
+                )}
+                {enrollmentError && !enrollmentLoading && (
+                  <p className="mx-auto mt-8 flex max-w-3xl items-start gap-2 rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    {enrollmentError}{' '}
+                    {enrollment?.project.id ? (
+                      <Link to={`${ENROLL_PATH}?project=${encodeURIComponent(enrollment.project.id)}`} className="font-semibold underline">
+                        Start again
+                      </Link>
+                    ) : null}
+                  </p>
+                )}
 
                 {projectId && !project && (
                   <p className="mx-auto mt-8 flex max-w-3xl items-start gap-2 rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
@@ -417,11 +607,11 @@ const Payment = () => {
                       </a>
                     </Button>
                   </div>
-                ) : (
+                ) : enrollmentId && enrollmentLoading ? null : enrollmentId && enrollmentError && !enrollment ? null : (
                   <div className="mx-auto mt-10 grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
                     <form
                       onSubmit={handleSubmit}
-                      className="space-y-6 rounded-[1.75rem] border border-border/80 bg-card/85 p-5 shadow-soft backdrop-blur-sm sm:p-8"
+                      className="space-y-6 rounded-[1.75rem] border border-border bg-card p-5 shadow-soft sm:p-8"
                       noValidate
                     >
                       {launchOffer && (
@@ -499,6 +689,7 @@ const Payment = () => {
                               onChange={(e) => update('paymentFor')(e.target.value)}
                               maxLength={200}
                               disabled={isBusy}
+                              className={fieldClassName}
                             />
                           </Field>
                           <Field id="amount" label="Amount (₹) *">
@@ -516,133 +707,183 @@ const Payment = () => {
                                 if (referral) clearReferral();
                               }}
                               disabled={isBusy}
+                              className={fieldClassName}
                             />
                           </Field>
                         </fieldset>
                       )}
 
-                      <fieldset className="space-y-4">
-                        <legend className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                          Your details
-                        </legend>
-                        <Field id="name" label="Full name *">
-                          <Input
-                            id="name"
-                            autoComplete="name"
-                            value={form.name}
-                            onChange={(e) => update('name')(e.target.value)}
-                            maxLength={120}
-                            disabled={isBusy}
-                          />
-                        </Field>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <Field id="email" label="Email *">
-                            <Input
-                              id="email"
-                              type="email"
-                              autoComplete="email"
-                              value={form.email}
-                              onChange={(e) => update('email')(e.target.value)}
-                              maxLength={254}
-                              disabled={isBusy}
-                            />
-                          </Field>
-                          <Field id="phone" label="Phone / WhatsApp *">
-                            <Input
-                              id="phone"
-                              type="tel"
-                              autoComplete="tel"
-                              placeholder="+91 98765 43210"
-                              value={form.phone}
-                              onChange={(e) => update('phone')(e.target.value)}
-                              maxLength={20}
-                              disabled={isBusy}
-                            />
-                          </Field>
+                      {lockedFromEnrollment ? (
+                        <div className="rounded-2xl border border-border/80 bg-muted/20 p-4">
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                            Student details
+                          </p>
+                          <p className="mt-2 font-semibold text-foreground">{form.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {form.email} · {form.phone}
+                          </p>
+                          {form.college ? <p className="mt-1 text-sm text-muted-foreground">{form.college}</p> : null}
+                          <p className="mt-3 text-xs text-muted-foreground">
+                            Need to change something?{' '}
+                            <Link
+                              to={`${ENROLL_PATH}?project=${encodeURIComponent(enrollment?.project.id ?? '')}`}
+                              className="font-medium text-primary underline-offset-2 hover:underline"
+                            >
+                              Update intake form
+                            </Link>
+                          </p>
                         </div>
-                        {project && (
-                          <Field id="college" label="College, course & year">
+                      ) : (
+                        <fieldset className="space-y-4">
+                          <legend className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                            Your details
+                          </legend>
+                          <Field id="name" label="Full name *">
                             <Input
-                              id="college"
-                              value={form.college}
-                              onChange={(e) => update('college')(e.target.value)}
-                              maxLength={200}
+                              id="name"
+                              autoComplete="name"
+                              value={form.name}
+                              onChange={(e) => update('name')(e.target.value)}
+                              maxLength={120}
                               disabled={isBusy}
+                              className={fieldClassName}
                             />
                           </Field>
-                        )}
-                        <Field id="notes" label="Notes (optional)">
-                          <Textarea
-                            id="notes"
-                            rows={3}
-                            placeholder={project ? 'Changes needed, deadline, review dates…' : 'Anything we should know'}
-                            value={form.notes}
-                            onChange={(e) => update('notes')(e.target.value)}
-                            maxLength={500}
-                            disabled={isBusy}
-                          />
-                        </Field>
-                      </fieldset>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <Field id="email" label="Email *">
+                              <Input
+                                id="email"
+                                type="email"
+                                autoComplete="email"
+                                value={form.email}
+                                onChange={(e) => update('email')(e.target.value)}
+                                maxLength={254}
+                                disabled={isBusy}
+                                className={fieldClassName}
+                              />
+                            </Field>
+                            <Field id="phone" label="Phone / WhatsApp *">
+                              <Input
+                                id="phone"
+                                type="tel"
+                                autoComplete="tel"
+                                placeholder="+91 98765 43210"
+                                value={form.phone}
+                                onChange={(e) => update('phone')(e.target.value)}
+                                maxLength={20}
+                                disabled={isBusy}
+                                className={fieldClassName}
+                              />
+                            </Field>
+                          </div>
+                          {project && (
+                            <Field id="college" label="College, course & year">
+                              <Input
+                                id="college"
+                                value={form.college}
+                                onChange={(e) => update('college')(e.target.value)}
+                                maxLength={200}
+                                disabled={isBusy}
+                                className={fieldClassName}
+                              />
+                            </Field>
+                          )}
+                          <Field id="notes" label="Notes (optional)">
+                            <Textarea
+                              id="notes"
+                              rows={3}
+                              placeholder={project ? 'Changes needed, deadline, review dates…' : 'Anything we should know'}
+                              value={form.notes}
+                              onChange={(e) => update('notes')(e.target.value)}
+                              maxLength={500}
+                              disabled={isBusy}
+                              className={fieldClassName}
+                            />
+                          </Field>
+                        </fieldset>
+                      )}
 
-                      <fieldset className="space-y-3 rounded-2xl border border-dashed border-primary/30 bg-primary/[0.04] p-4">
+                      <fieldset className="space-y-3 rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-card to-card p-4">
                         <legend className="px-1 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                           Referral / discount
                         </legend>
-                        <p className="text-sm text-muted-foreground">
-                          Have a GoDevs code? Apply it for an instant ₹299–₹499 off at checkout.
-                        </p>
                         {referral ? (
-                          <div className="flex items-start justify-between gap-3 rounded-xl border border-primary/20 bg-background/80 px-3 py-3">
-                            <div className="min-w-0">
-                              <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                                <Sparkles className="h-4 w-4 text-primary" aria-hidden />
-                                {referral.code}
-                              </p>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {referral.label} · −{formatINR(discountInr)}
-                                {typeof referral.remaining === 'number' && typeof referral.limit === 'number'
-                                  ? ` · ${referral.remaining}/${referral.limit} left`
-                                  : ''}
-                              </p>
+                          <div className="referral-applied relative overflow-hidden rounded-2xl border border-primary/35 bg-gradient-to-r from-primary/15 via-emerald-400/10 to-primary/5 p-4 shadow-glow">
+                            <div
+                              aria-hidden
+                              className="referral-shimmer pointer-events-none absolute inset-0 bg-[linear-gradient(110deg,transparent_20%,hsl(var(--primary)/0.18)_45%,transparent_70%)]"
+                            />
+                            <Sparkles
+                              aria-hidden
+                              className="referral-spark absolute right-10 top-3 h-4 w-4 text-primary"
+                            />
+                            <Sparkles
+                              aria-hidden
+                              className="referral-spark referral-spark-delay-1 absolute bottom-3 right-16 h-3 w-3 text-emerald-400"
+                            />
+                            <Sparkles
+                              aria-hidden
+                              className="referral-spark referral-spark-delay-2 absolute right-4 top-1/2 h-3.5 w-3.5 text-primary/80"
+                            />
+                            <div className="relative flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                                  Code applied
+                                </p>
+                                <p className="mt-2 text-base font-bold tracking-wide text-foreground">{referral.code}</p>
+                                <p className="mt-1 text-sm font-medium text-primary">−{formatINR(discountInr)} instant off</p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                  {referral.label}
+                                  {typeof referral.remaining === 'number' && typeof referral.limit === 'number'
+                                    ? ` · ${referral.remaining}/${referral.limit} left`
+                                    : ''}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={clearReferral}
+                                disabled={isBusy}
+                                className="relative z-10 rounded-lg p-1.5 text-muted-foreground transition hover:bg-background/80 hover:text-foreground"
+                                aria-label="Remove referral code"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={clearReferral}
-                              disabled={isBusy}
-                              className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                              aria-label="Remove referral code"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
                           </div>
                         ) : (
-                          <div className="flex flex-col gap-2 sm:flex-row">
-                            <div className="relative flex-1">
-                              <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                              <Input
-                                id="referralCode"
-                                className="pl-9 uppercase tracking-wide"
-                                placeholder="e.g. GODEVS299"
-                                value={form.referralCode}
-                                onChange={(e) => {
-                                  setReferralError(null);
-                                  update('referralCode')(e.target.value.toUpperCase());
-                                }}
-                                maxLength={40}
-                                disabled={isBusy || referralBusy}
-                                autoCapitalize="characters"
-                              />
+                          <>
+                            <p className="text-sm text-muted-foreground">
+                              Have a GoDevs code? Apply it for an instant discount at checkout.
+                            </p>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <div className="relative flex-1">
+                                <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                                <Input
+                                  id="referralCode"
+                                  className={`pl-9 uppercase tracking-wide ${fieldClassName}`}
+                                  placeholder="e.g. GODEVS299"
+                                  value={form.referralCode}
+                                  onChange={(e) => {
+                                    setReferralError(null);
+                                    update('referralCode')(e.target.value.toUpperCase());
+                                  }}
+                                  maxLength={40}
+                                  disabled={isBusy || referralBusy}
+                                  autoCapitalize="characters"
+                                />
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ctaOutline"
+                                onClick={() => void applyReferral()}
+                                disabled={isBusy || referralBusy || !form.referralCode.trim()}
+                              >
+                                {referralBusy ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                                Apply
+                              </Button>
                             </div>
-                            <Button
-                              type="button"
-                              variant="ctaOutline"
-                              onClick={() => void applyReferral()}
-                              disabled={isBusy || referralBusy || !form.referralCode.trim()}
-                            >
-                              {referralBusy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                              Apply
-                            </Button>
-                          </div>
+                          </>
                         )}
                         {referralError && (
                           <p role="alert" className="text-sm text-destructive">

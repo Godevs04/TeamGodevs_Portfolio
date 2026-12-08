@@ -49,6 +49,8 @@ npm run dev:api
 npm run dev:web
 ```
 
+Student projects: intake at `/enroll` → checkout at `/payment`. Studio console: `/admin` (set `ADMIN_PASSWORD` + `ADMIN_SESSION_SECRET` in `api/.env`).
+
 ---
 
 ## Contact

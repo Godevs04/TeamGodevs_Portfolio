@@ -1,0 +1,130 @@
+import { ApiError, apiUrl } from '@/lib/api';
+
+async function adminRequest<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, headers, ...rest } = init;
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      ...rest,
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
+    });
+  } catch {
+    throw new ApiError(0, 'Network error. Check your connection and try again.', null);
+  }
+
+  if (response.headers.get('content-type')?.includes('text/csv')) {
+    const text = await response.text();
+    if (!response.ok) throw new ApiError(response.status, 'Export failed.', null);
+    return text as T;
+  }
+
+  if (response.headers.get('content-type')?.includes('application/pdf')) {
+    const blob = await response.blob();
+    if (!response.ok) throw new ApiError(response.status, 'Download failed.', null);
+    return blob as T;
+  }
+
+  const data = (await response.json().catch(() => null)) as (T & { message?: string; error?: string }) | null;
+  if (!response.ok) {
+    throw new ApiError(response.status, data?.message ?? data?.error ?? 'Request failed.', data);
+  }
+  return data as T;
+}
+
+export type AdminEnrollment = {
+  enrollment_id: string;
+  checkout_key: string;
+  status: string;
+  student: {
+    name: string;
+    email: string;
+    phone: string;
+    college: string;
+    course: string | null;
+    year_or_semester: string | null;
+    roll_number: string | null;
+  };
+  project: {
+    id: string;
+    name: string;
+    code: string | null;
+    tier: number | null;
+    level: string | null;
+  };
+  team_size: number;
+  deadline: string | null;
+  deliverables: string[];
+  customizations: string | null;
+  notes: string | null;
+  amount_paise: number | null;
+  razorpay_order_id: string | null;
+  receipt: string | null;
+  paid_at: string | null;
+  created_at: string | null;
+  internal_notes: string | null;
+  order_id: string | null;
+};
+
+export type AdminStats = {
+  total_students: number;
+  awaiting_payment: number;
+  paid: number;
+  in_delivery: number;
+  delivered: number;
+  revenue_mtd_paise: number;
+};
+
+export const adminLogin = (password: string) =>
+  adminRequest<{ ok: true }>('/api/admin/login', { method: 'POST', json: { password } });
+
+export const adminLogout = () => adminRequest<{ ok: true }>('/api/admin/logout', { method: 'POST' });
+
+export const adminMe = () =>
+  adminRequest<{ ok: boolean; admin: boolean; configured: boolean }>('/api/admin/me');
+
+export const fetchAdminDashboard = () =>
+  adminRequest<{ ok: true; stats: AdminStats }>('/api/admin/dashboard');
+
+export const fetchAdminEnrollments = (params: { q?: string; status?: string } = {}) => {
+  const search = new URLSearchParams();
+  if (params.q) search.set('q', params.q);
+  if (params.status) search.set('status', params.status);
+  const qs = search.toString();
+  return adminRequest<{ ok: true; total: number; items: AdminEnrollment[] }>(
+    `/api/admin/enrollments${qs ? `?${qs}` : ''}`
+  );
+};
+
+export const fetchAdminEnrollment = (id: string) =>
+  adminRequest<{ ok: true; enrollment: AdminEnrollment }>(`/api/admin/enrollments/${encodeURIComponent(id)}`);
+
+export const updateAdminEnrollment = (
+  id: string,
+  payload: { status?: string; internalNotes?: string }
+) =>
+  adminRequest<{ ok: true; enrollment: AdminEnrollment }>(`/api/admin/enrollments/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    json: payload,
+  });
+
+export const exportAdminEnrollmentsCsv = (params: { q?: string; status?: string } = {}) => {
+  const search = new URLSearchParams();
+  if (params.q) search.set('q', params.q);
+  if (params.status) search.set('status', params.status);
+  const qs = search.toString();
+  return adminRequest<string>(`/api/admin/enrollments/export.csv${qs ? `?${qs}` : ''}`);
+};
+
+export const resendAdminInvoice = (id: string) =>
+  adminRequest<{ ok: true }>(`/api/admin/enrollments/${encodeURIComponent(id)}/resend-invoice`, {
+    method: 'POST',
+  });
+
+export const downloadAdminInvoice = (id: string) =>
+  adminRequest<Blob>(`/api/admin/enrollments/${encodeURIComponent(id)}/invoice.pdf`);

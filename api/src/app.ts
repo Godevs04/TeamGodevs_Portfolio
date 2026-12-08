@@ -22,7 +22,8 @@ export function createApp() {
         if (!origin || env.corsOrigins.includes(origin)) return callback(null, true);
         callback(null, false);
       },
-      methods: ['GET', 'POST', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      credentials: true,
     })
   );
 
