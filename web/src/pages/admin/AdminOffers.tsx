@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -322,14 +322,14 @@ const AdminOffers = () => {
 
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
+          <table className="w-full min-w-[860px] table-fixed text-left text-sm">
             <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
               <tr>
-                <th className="px-4 py-3 font-semibold">Code</th>
-                <th className="px-4 py-3 font-semibold">Discount</th>
-                <th className="px-4 py-3 font-semibold">Usage</th>
-                <th className="px-4 py-3 font-semibold">Flags</th>
-                <th className="px-4 py-3 font-semibold">Actions</th>
+                <th className="w-[32%] px-4 py-3 font-semibold">Code</th>
+                <th className="w-[12%] px-4 py-3 font-semibold">Discount</th>
+                <th className="w-[18%] px-4 py-3 font-semibold">Usage</th>
+                <th className="w-[20%] px-4 py-3 font-semibold">Flags</th>
+                <th className="w-[18%] px-4 py-3 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -350,21 +350,27 @@ const AdminOffers = () => {
                   const usedPct =
                     item.limit && item.limit > 0 ? Math.round((item.used / item.limit) * 100) : 0;
                   return (
-                    <tr key={item.code} className="border-t border-emerald-900/5 align-top">
-                      <td className="px-4 py-3">
-                        <p className="font-mono text-sm font-semibold text-emerald-950">{item.code}</p>
-                        <p className="mt-0.5 text-xs text-emerald-900/55">{item.label}</p>
-                        {item.headline ? (
-                          <p className="mt-1 text-[11px] font-medium text-emerald-700">{item.headline}</p>
-                        ) : null}
-                        <div className="mt-2">
+                    <tr key={item.code} className="border-t border-emerald-900/5">
+                      <td className="px-4 py-3.5 align-middle">
+                        <div className="flex min-w-0 items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate font-mono text-sm font-semibold text-emerald-950">
+                              {item.code}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-emerald-900/55">{item.label}</p>
+                            {item.headline ? (
+                              <span className="mt-1.5 inline-flex max-w-full truncate rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                                {item.headline}
+                              </span>
+                            ) : null}
+                          </div>
                           <CopyButton value={item.code} label="Copy" />
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-semibold tabular-nums text-emerald-950">
+                      <td className="px-4 py-3.5 align-middle font-semibold tabular-nums text-emerald-950">
                         {formatINR(item.discount_inr)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5 align-middle">
                         {item.limit == null ? (
                           <p className="text-emerald-900/60">Unlimited · used {item.used}</p>
                         ) : (
@@ -372,7 +378,7 @@ const AdminOffers = () => {
                             <p className="tabular-nums text-emerald-950">
                               {item.used}/{item.limit} · {item.remaining ?? 0} left
                             </p>
-                            <div className="mt-2 h-2 w-36 overflow-hidden rounded-full bg-emerald-100">
+                            <div className="mt-1.5 h-1.5 w-full max-w-[9rem] overflow-hidden rounded-full bg-emerald-100">
                               <div
                                 className="h-full rounded-full bg-emerald-600"
                                 style={{ width: `${Math.min(100, Math.max(0, usedPct))}%` }}
@@ -381,7 +387,7 @@ const AdminOffers = () => {
                           </>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5 align-middle">
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
@@ -407,36 +413,38 @@ const AdminOffers = () => {
                           </button>
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1.5">
+                      <td className="px-4 py-3.5 align-middle">
+                        <div className="flex flex-nowrap items-center justify-end gap-1.5">
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-8 rounded-lg"
+                            className="h-8 min-h-8 rounded-lg border-emerald-900/10 bg-white px-2.5 text-emerald-950 hover:bg-emerald-50"
                             disabled={busy}
                             onClick={() => openEdit(item)}
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden />
                             Edit
                           </Button>
-                          {item.limit != null && (
+                          {item.limit != null && item.used > 0 && (
                             <Button
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-8 rounded-lg"
-                              disabled={busy || item.used === 0}
+                              className="h-8 min-h-8 rounded-lg border-emerald-900/10 bg-white px-2.5 text-emerald-950 hover:bg-emerald-50"
+                              disabled={busy}
                               onClick={() => void resetUsed(item)}
+                              title="Reset used count to 0"
                             >
-                              Reset used
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                              Reset
                             </Button>
                           )}
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-8 rounded-lg text-rose-700 hover:bg-rose-50"
+                            className="h-8 min-h-8 rounded-lg border-emerald-900/10 bg-white px-2.5 text-rose-700 hover:bg-rose-50"
                             disabled={busy}
                             onClick={() => void remove(item)}
                           >

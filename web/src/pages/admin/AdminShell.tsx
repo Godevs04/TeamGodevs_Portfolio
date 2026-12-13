@@ -48,7 +48,7 @@ const AdminShell = () => {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#eef5f1] text-sm text-emerald-900/60">
+      <div className="admin-console flex min-h-screen items-center justify-center bg-[#eef5f1] text-sm text-emerald-900/60">
         Loading console…
       </div>
     );
@@ -63,7 +63,7 @@ const AdminShell = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#eef5f1] text-emerald-950">
+    <div className="admin-console min-h-screen bg-[#eef5f1] text-emerald-950">
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(16,185,129,0.12),_transparent_40%),radial-gradient(ellipse_at_bottom_right,_rgba(13,148,136,0.08),_transparent_35%)]"
