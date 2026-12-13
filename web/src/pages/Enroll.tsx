@@ -11,8 +11,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
+import IotHardwareNotice from '@/components/student-projects/IotHardwareNotice';
 import {
   DOMAIN_BY_ID,
+  isIotStudentProject,
   LEVEL_LABELS,
   STUDENT_PROJECTS,
   formatINR,
@@ -278,6 +280,12 @@ const Enroll = () => {
                   </div>
                   <Progress value={progress} className="h-2" />
                 </div>
+
+                {project && isIotStudentProject(project) && (
+                  <div className="mb-6">
+                    <IotHardwareNotice variant="compact" />
+                  </div>
+                )}
 
                 <div className="mt-6 space-y-4">
                   {step === 1 && (

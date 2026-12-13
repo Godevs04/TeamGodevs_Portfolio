@@ -183,7 +183,25 @@ type Seed = {
   note?: string;
 };
 
-const IOT_NOTE = 'Hardware kit is not included in the price — available at extra cost on request.';
+/** Shown on IoT project cards and dialog footnotes. */
+export const IOT_HARDWARE_NOTICE = {
+  title: 'Important — IoT hardware is on you',
+  summary:
+    'IoT & embedded projects need physical boards, sensors, and basic lab setup. The listed project price covers software, documentation, abstract, and source code — not instruments.',
+  points: [
+    'You arrange compatible hardware (Arduino / ESP32 / NodeMCU / Raspberry Pi, breadboard, sensors, relays, power supply, jumper wires, etc.) unless we agree a paid hardware add-on.',
+    'You should understand fundamentals: pin numbers (GPIO), power vs ground, basic wiring, and uploading firmware to the board — we guide viva & integration, but demos run on your kit.',
+    'We can share a suggested component list for your college review; shipping, damage, and spare parts during testing are the student’s responsibility.',
+  ],
+  short:
+    'Hardware not included — you provide board, sensors & wiring (GPIO/pin basics required). We supply code, docs & setup guidance.',
+} as const;
+
+const IOT_NOTE = IOT_HARDWARE_NOTICE.short;
+
+export function isIotStudentProject(project: Pick<StudentProject, 'domain'>): boolean {
+  return project.domain === 'iot';
+}
 const LLM_NOTE = 'Uses a free-tier or local LLM by default; a paid API key can be plugged in.';
 const BC_NOTE = 'Runs on a local Ethereum network (Ganache / Hardhat) or a public testnet — no real crypto needed.';
 const SEC_NOTE = 'Built for academic, lab and authorised-testing use only.';

@@ -31,6 +31,7 @@ import {
   COVER_PHOTOS,
   DOMAIN_BY_ID,
   INCLUDED_DELIVERABLES,
+  isIotStudentProject,
   LEVEL_AUDIENCE,
   LEVEL_LABELS,
   OPTIONAL_ADDONS,
@@ -40,6 +41,7 @@ import {
   perPersonPrice,
   type StudentProject,
 } from './data';
+import IotHardwareNotice from './IotHardwareNotice';
 
 const DELIVERABLE_ICONS = {
   abstract: FileText,
@@ -158,6 +160,7 @@ type PricePanelProps = {
 /** Right-hand (desktop) / inline (mobile) purchase panel. */
 const PricePanel = ({ project, showForm, sent, onToggleForm, onSent }: PricePanelProps) => {
   const tier = PRICE_TIERS[project.tier];
+  const iot = isIotStudentProject(project);
 
   return (
     <div className="rounded-2xl border border-border bg-gradient-to-b from-primary/[0.07] to-transparent p-5 shadow-soft">
@@ -187,6 +190,8 @@ const PricePanel = ({ project, showForm, sent, onToggleForm, onSent }: PricePane
           </li>
         ))}
       </ul>
+
+      {iot && <IotHardwareNotice variant="compact" className="mt-4" />}
 
       {sent ? (
         <p className="mt-5 flex items-center gap-2 rounded-xl bg-primary/10 p-3 text-sm font-medium text-primary">
@@ -376,11 +381,15 @@ const StudentProjectDialog = ({ project, open, onOpenChange }: StudentProjectDia
                 </div>
               </section>
 
-              {project.note && (
-                <p className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  {project.note}
-                </p>
+              {isIotStudentProject(project) ? (
+                <IotHardwareNotice />
+              ) : (
+                project.note && (
+                  <p className="flex items-start gap-2 rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    {project.note}
+                  </p>
+                )
               )}
 
               <p className="rounded-2xl border border-dashed border-primary/40 p-4 text-sm text-muted-foreground">

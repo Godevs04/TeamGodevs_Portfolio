@@ -21,6 +21,7 @@ import StudentProjectCard from '@/components/student-projects/StudentProjectCard
 import StudentProjectDialog from '@/components/student-projects/StudentProjectDialog';
 import { DOMAIN_ICONS, searchWhatsAppUrl } from '@/components/student-projects/helpers';
 import CustomProjectCard from '@/components/student-projects/CustomProjectCard';
+import IotHardwareNotice from '@/components/student-projects/IotHardwareNotice';
 import NeedSomethingElse from '@/components/student-projects/NeedSomethingElse';
 import WhatsAppFab from '@/components/student-projects/WhatsAppFab';
 import {
@@ -350,6 +351,12 @@ const StudentProjects = () => {
                   </button>
                 )}
               </div>
+
+              {domain === 'iot' && (
+                <div className="mt-5">
+                  <IotHardwareNotice />
+                </div>
+              )}
             </section>
 
             {/* Grid */}
