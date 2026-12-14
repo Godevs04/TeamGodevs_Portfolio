@@ -96,8 +96,12 @@ const EnquiryForm = ({ project, onDone }: EnquiryFormProps) => {
     const result = await submitContactInquiry({
       name: form.name.trim(),
       email: form.email.trim(),
+      inquiryKind: 'student',
       projectType: 'student-project',
       budget: formatINR(project.price),
+      topic: project.title,
+      stage: 'topic-ready',
+      preferredStack: project.tech.join(', '),
       message,
       companyWebsite: honeypot,
       formStartedAt: startedAt.current,

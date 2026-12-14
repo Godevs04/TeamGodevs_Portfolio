@@ -557,10 +557,15 @@ export function buildOpenApiDocument(serverUrl: string) {
         },
         ContactRequest: {
           type: 'object',
-          required: ['name', 'email', 'projectType', 'budget', 'message'],
+          required: ['name', 'email', 'projectType', 'message'],
           properties: {
             name: { type: 'string', minLength: 1, maxLength: 120 },
             email: { type: 'string', format: 'email', maxLength: 254 },
+            inquiryKind: {
+              type: 'string',
+              enum: ['client', 'student'],
+              description: '`client` requires budget. `student` requires topic, stage, and preferredStack (budget optional).',
+            },
             projectType: {
               type: 'string',
               minLength: 1,
@@ -568,8 +573,18 @@ export function buildOpenApiDocument(serverUrl: string) {
             },
             budget: {
               type: 'string',
-              minLength: 1,
-              description: 'Budget bucket: `under-50k`, `50k-1.5l`, `1.5l-5l`, `5l-plus` or `undecided`.',
+              description: 'Required for client leads: `under-50k`, `50k-1.5l`, `1.5l-5l`, `5l-plus` or `undecided`.',
+            },
+            topic: { type: 'string', maxLength: 300, description: 'Required for student / college inquiries.' },
+            stage: {
+              type: 'string',
+              maxLength: 120,
+              description: 'Student progress: `exploring`, `topic-ready`, `in-progress`, `docs-viva`, `submission`.',
+            },
+            preferredStack: {
+              type: 'string',
+              maxLength: 300,
+              description: 'Preferred tech stack for student / college inquiries.',
             },
             message: { type: 'string', minLength: 1, maxLength: 5000 },
             companyWebsite: {

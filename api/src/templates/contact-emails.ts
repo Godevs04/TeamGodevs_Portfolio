@@ -1,6 +1,9 @@
 import {
+  COLLEGE_BUDGET_PLACEHOLDER,
   formatBudget,
+  formatInquiryKind,
   formatProjectType,
+  formatStudentStage,
   type ContactInquiryPayload,
 } from '../validators/contact.schema.js';
 import { formatVisitorLocation, type VisitorMeta } from '../utils/request-meta.js';
@@ -11,9 +14,39 @@ function truncateUserAgent(userAgent: string | null): string {
   return userAgent.length > 120 ? `${userAgent.slice(0, 117)}...` : userAgent;
 }
 
+function leadDetailRows(data: ContactInquiryPayload, meta?: VisitorMeta): string {
+  const isStudent = data.inquiryKind === 'student';
+  const rows = [
+    detailRow('Name', data.name),
+    detailRow('Email', data.email, true),
+    detailRow('Inquiry', formatInquiryKind(data.inquiryKind)),
+  ];
+
+  if (isStudent) {
+    rows.push(
+      detailRow('Topic', data.topic || '—'),
+      detailRow('Stage', data.stage ? formatStudentStage(data.stage) : '—'),
+      detailRow('Preferred stack', data.preferredStack || '—')
+    );
+    if (data.budget && data.budget !== COLLEGE_BUDGET_PLACEHOLDER) {
+      rows.push(detailRow('Listed price', formatBudget(data.budget, meta?.country)));
+    }
+  } else {
+    rows.push(
+      detailRow('Project', formatProjectType(data.projectType)),
+      detailRow('Budget', formatBudget(data.budget, meta?.country))
+    );
+  }
+
+  return rows.join('');
+}
+
 export function buildTeamEmailHtml(data: ContactInquiryPayload, meta?: VisitorMeta): string {
+  const isStudent = data.inquiryKind === 'student';
   const projectType = formatProjectType(data.projectType);
-  const budget = formatBudget(data.budget, meta?.country);
+  const inquiryLabel = isStudent
+    ? data.topic || formatInquiryKind(data.inquiryKind)
+    : projectType;
   const location = meta ? formatVisitorLocation(meta) : 'Unknown';
   const ipAddress = meta?.ipAddress ?? 'Unknown';
   const timezone = meta?.timezone;
@@ -38,10 +71,7 @@ export function buildTeamEmailHtml(data: ContactInquiryPayload, meta?: VisitorMe
       <tr>
         <td style="padding:8px 20px 20px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            ${detailRow('Name', data.name)}
-            ${detailRow('Email', data.email, true)}
-            ${detailRow('Project', projectType)}
-            ${detailRow('Budget', budget)}
+            ${leadDetailRows(data, meta)}
           </table>
         </td>
       </tr>
@@ -58,7 +88,7 @@ export function buildTeamEmailHtml(data: ContactInquiryPayload, meta?: VisitorMe
 
     <div style="margin-top:20px;padding:20px;border-radius:18px;background:#f8fafc;border:1px solid #e2e8f0;">
       <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#64748b;">
-        Project brief
+        ${isStudent ? 'Discussion notes' : 'Project brief'}
       </p>
       <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.75;color:#334155;white-space:pre-wrap;">
         ${escapeHtml(data.message)}
@@ -78,19 +108,39 @@ export function buildTeamEmailHtml(data: ContactInquiryPayload, meta?: VisitorMe
   `;
 
   return renderEmailLayout({
-    preheader: `New inquiry from ${data.name} — ${projectType}`,
-    eyebrow: 'New lead',
-    headline: 'Project inquiry received',
-    intro: `A founder just submitted the contact form on <strong style="color:#0f172a;">teamgodevs.in</strong>. Review the details below and respond while the conversation is warm.`,
+    preheader: `New inquiry from ${data.name} — ${inquiryLabel}`,
+    eyebrow: isStudent ? 'Student lead' : 'New lead',
+    headline: isStudent ? 'College project inquiry received' : 'Project inquiry received',
+    intro: `A ${isStudent ? 'student' : 'founder'} just submitted the contact form on <strong style="color:#0f172a;">teamgodevs.in</strong>. Review the details below and respond while the conversation is warm.`,
     body,
     accent: 'emerald',
   });
 }
 
 export function buildConfirmationEmailHtml(data: ContactInquiryPayload, meta?: VisitorMeta): string {
+  const isStudent = data.inquiryKind === 'student';
   const projectType = formatProjectType(data.projectType);
   const budget = formatBudget(data.budget, meta?.country);
   const name = firstName(data.name);
+
+  const summaryRows = isStudent
+    ? `
+          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
+            <strong style="color:#0f172a;">Topic:</strong> ${escapeHtml(data.topic || '—')}
+          </p>
+          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
+            <strong style="color:#0f172a;">Stage:</strong> ${escapeHtml(data.stage ? formatStudentStage(data.stage) : '—')}
+          </p>
+          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
+            <strong style="color:#0f172a;">Preferred stack:</strong> ${escapeHtml(data.preferredStack || '—')}
+          </p>`
+    : `
+          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
+            <strong style="color:#0f172a;">Project:</strong> ${escapeHtml(projectType)}
+          </p>
+          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
+            <strong style="color:#0f172a;">Budget:</strong> ${escapeHtml(budget)}
+          </p>`;
 
   const body = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:20px;">
@@ -126,12 +176,7 @@ export function buildConfirmationEmailHtml(data: ContactInquiryPayload, meta?: V
       </tr>
       <tr>
         <td style="padding:16px 20px 20px;">
-          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
-            <strong style="color:#0f172a;">Project:</strong> ${escapeHtml(projectType)}
-          </p>
-          <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#334155;">
-            <strong style="color:#0f172a;">Budget:</strong> ${escapeHtml(budget)}
-          </p>
+          ${summaryRows}
           <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.75;color:#334155;white-space:pre-wrap;">
             <strong style="color:#0f172a;">Details:</strong><br />${escapeHtml(data.message)}
           </p>
@@ -156,10 +201,10 @@ export function buildConfirmationEmailHtml(data: ContactInquiryPayload, meta?: V
   `;
 
   return renderEmailLayout({
-    preheader: `Thanks ${name} — we received your project inquiry and will reply soon.`,
+    preheader: `Thanks ${name} — we received your ${isStudent ? 'college project' : 'project'} inquiry and will reply soon.`,
     eyebrow: 'Inquiry confirmed',
     headline: `Thanks, ${name}!`,
-    intro: `We've received your project details at <strong style="color:#0f172a;">TeamGoDevs</strong>. A real person on our team will review your brief and get back to you within <strong style="color:#059669;">2 hours</strong> with next steps.`,
+    intro: `We've received your ${isStudent ? 'college project details' : 'project details'} at <strong style="color:#0f172a;">TeamGoDevs</strong>. A real person on our team will review your brief and get back to you within <strong style="color:#059669;">2 hours</strong> with next steps.`,
     body,
     accent: 'emerald',
   });

@@ -8,6 +8,7 @@ import type { VisitorMeta } from '../utils/request-meta.js';
 import {
   contactSubmissionBodySchema,
   formatProjectType,
+  normalizeContactInquiry,
   type ContactInquiryPayload,
 } from '../validators/contact.schema.js';
 import { sendEmails } from './email.service.js';
@@ -23,8 +24,12 @@ async function saveContactInquiry(data: ContactInquiryPayload, meta: VisitorMeta
     await ContactInquiry.create({
       name: data.name,
       email: data.email.toLowerCase(),
+      inquiryKind: data.inquiryKind,
       projectType: data.projectType,
       budget: data.budget,
+      topic: data.topic || null,
+      stage: data.stage || null,
+      preferredStack: data.preferredStack || null,
       message: data.message,
       source: 'website',
       ...meta,
@@ -48,7 +53,8 @@ export async function handleContactSubmission(body: unknown, meta: VisitorMeta):
     return;
   }
 
-  const { companyWebsite: _honeypot, formStartedAt: _startedAt, ...inquiry } = parsed.data;
+  const { companyWebsite: _honeypot, formStartedAt: _startedAt, ...rawInquiry } = parsed.data;
+  const inquiry = normalizeContactInquiry(rawInquiry);
 
   const rateLimit = await checkContactRateLimit(meta.ipAddress, inquiry.email);
   if (!rateLimit.allowed) {
@@ -69,7 +75,11 @@ export async function handleContactSubmission(body: unknown, meta: VisitorMeta):
     {
       to: env.emailPersons,
       replyTo: inquiry.email,
-      subject: `New inquiry — ${inquiry.name} (${formatProjectType(inquiry.projectType)})`,
+      subject: `New ${inquiry.inquiryKind === 'student' ? 'student' : 'client'} inquiry — ${inquiry.name} (${
+        inquiry.inquiryKind === 'student' && inquiry.topic
+          ? inquiry.topic
+          : formatProjectType(inquiry.projectType)
+      })`,
       html: buildTeamEmailHtml(inquiry, meta),
     },
     {

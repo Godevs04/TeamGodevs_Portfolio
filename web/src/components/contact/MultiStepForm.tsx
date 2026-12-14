@@ -6,10 +6,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { Card, CardContent } from '@/components/ui/card';
 import OptionPicker from '@/components/contact/OptionPicker';
-import { PROJECT_TYPES } from './constants';
+import { INQUIRY_KINDS, PROJECT_TYPES, STUDENT_STAGES } from './constants';
 import { useLocalePricing } from '@/hooks/use-locale-pricing';
 import { CLARITY_EVENTS, trackClarityEvent } from '@/lib/clarity';
 import { submitContactInquiry } from '@/lib/contact-api';
+import type { ContactInquiryKind } from '@/lib/contact-form';
+import { IS_COLLEGE_PROJECT } from '@/lib/features';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import { captureEvent, identifyUser } from '@/lib/captureEvent';
@@ -18,16 +20,24 @@ import { scrollToSection } from '@/lib/scroll';
 export type LeadFormData = {
   name: string;
   email: string;
+  inquiryKind: ContactInquiryKind;
   projectType: string;
   budget: string;
+  topic: string;
+  stage: string;
+  preferredStack: string;
   message: string;
 };
 
 const initialData: LeadFormData = {
   name: '',
   email: '',
+  inquiryKind: 'client',
   projectType: '',
   budget: '',
+  topic: '',
+  stage: '',
+  preferredStack: '',
   message: '',
 };
 
@@ -56,10 +66,23 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
   const [companyWebsite, setCompanyWebsite] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const isStudentPath = IS_COLLEGE_PROJECT && formData.inquiryKind === 'student';
   const progress = (step / STEPS.length) * 100;
 
-  const updateField = (field: keyof LeadFormData, value: string) => {
+  const updateField = <K extends keyof LeadFormData>(field: K, value: LeadFormData[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const setInquiryKind = (kind: ContactInquiryKind) => {
+    setFormData((prev) => ({
+      ...prev,
+      inquiryKind: kind,
+      projectType: kind === 'student' ? 'student-project' : prev.inquiryKind === 'student' ? '' : prev.projectType,
+      budget: kind === 'student' ? '' : prev.budget,
+      topic: kind === 'client' ? '' : prev.topic,
+      stage: kind === 'client' ? '' : prev.stage,
+      preferredStack: kind === 'client' ? '' : prev.preferredStack,
+    }));
   };
 
   const validateStep = (): boolean => {
@@ -74,13 +97,26 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
       }
     }
     if (step === 2) {
-      if (!formData.projectType || !formData.budget) {
+      if (IS_COLLEGE_PROJECT && !formData.inquiryKind) {
+        toast.error('Please choose what you need help with.');
+        return false;
+      }
+      if (isStudentPath) {
+        if (!formData.topic.trim() || !formData.stage || !formData.preferredStack.trim()) {
+          toast.error('Please share your topic, current stage, and preferred tech stack.');
+          return false;
+        }
+      } else if (!formData.projectType || !formData.budget) {
         toast.error('Please select project type and budget range.');
         return false;
       }
     }
     if (step === 3 && !formData.message.trim()) {
-      toast.error('Please tell us about your project.');
+      toast.error(
+        isStudentPath
+          ? 'Please share what you have discussed so far and any deadlines.'
+          : 'Please tell us about your project.'
+      );
       return false;
     }
     return true;
@@ -91,6 +127,7 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
     captureEvent('contact_form_step_completed', {
       step_completed: step,
       step_title: STEPS[step - 1].title,
+      inquiry_kind: formData.inquiryKind,
     });
     setStep((s) => Math.min(s + 1, STEPS.length));
   };
@@ -112,7 +149,15 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
     setIsSubmitting(true);
     try {
       const result = await submitContactInquiry({
-        ...formData,
+        name: formData.name,
+        email: formData.email,
+        inquiryKind: isStudentPath ? 'student' : 'client',
+        projectType: isStudentPath ? 'student-project' : formData.projectType,
+        budget: isStudentPath ? '' : formData.budget,
+        topic: isStudentPath ? formData.topic : '',
+        stage: isStudentPath ? formData.stage : '',
+        preferredStack: isStudentPath ? formData.preferredStack : '',
+        message: formData.message,
         companyWebsite,
         formStartedAt: formStartedAt.current,
       });
@@ -126,12 +171,14 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
       }
 
       trackClarityEvent(CLARITY_EVENTS.CONTACT_SUBMIT, {
-        project_type: formData.projectType,
-        budget: formData.budget,
+        project_type: isStudentPath ? 'student-project' : formData.projectType,
+        budget: isStudentPath ? 'college-na' : formData.budget,
+        inquiry_kind: isStudentPath ? 'student' : 'client',
       });
       captureEvent('contact_form_submitted', {
-        project_type: formData.projectType,
-        budget: formData.budget,
+        project_type: isStudentPath ? 'student-project' : formData.projectType,
+        budget: isStudentPath ? 'college-na' : formData.budget,
+        inquiry_kind: isStudentPath ? 'student' : 'client',
       });
       identifyUser(formData.email, { name: formData.name, email: formData.email });
       toast.success("You're in! We'll reply within 2 hours with next steps.", {
@@ -192,14 +239,15 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
                 </div>
                 <div>
                   <label htmlFor="lead-email" className="mb-2 block text-sm font-medium">
-                    Work email <span className="text-destructive">*</span>
+                    {IS_COLLEGE_PROJECT ? 'Email' : 'Work email'}{' '}
+                    <span className="text-destructive">*</span>
                   </label>
                   <Input
                     id="lead-email"
                     type="email"
                     value={formData.email}
                     onChange={(e) => updateField('email', e.target.value)}
-                    placeholder="you@company.com"
+                    placeholder={IS_COLLEGE_PROJECT ? 'you@college.edu or you@company.com' : 'you@company.com'}
                     autoComplete="email"
                     className="h-12 rounded-xl"
                   />
@@ -209,40 +257,96 @@ const MultiStepForm = ({ onBookCall }: MultiStepFormProps) => {
 
             {step === 2 && (
               <>
-                <OptionPicker
-                  label="Project type"
-                  required
-                  value={formData.projectType}
-                  options={PROJECT_TYPES}
-                  onChange={(v) => updateField('projectType', v)}
-                  columns={2}
-                />
-                <OptionPicker
-                  label="Budget range"
-                  required
-                  value={formData.budget}
-                  options={budgetRanges}
-                  onChange={(v) => updateField('budget', v)}
-                />
+                {IS_COLLEGE_PROJECT && (
+                  <OptionPicker
+                    label="What do you need?"
+                    required
+                    value={formData.inquiryKind}
+                    options={INQUIRY_KINDS}
+                    onChange={(v) => setInquiryKind(v as ContactInquiryKind)}
+                    columns={2}
+                  />
+                )}
+
+                {isStudentPath ? (
+                  <>
+                    <div>
+                      <label htmlFor="lead-topic" className="mb-2 block text-sm font-medium">
+                        Project topic / title <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        id="lead-topic"
+                        value={formData.topic}
+                        onChange={(e) => updateField('topic', e.target.value)}
+                        placeholder="e.g. IoT smart irrigation / ML fake news detector"
+                        className="h-12 rounded-xl"
+                      />
+                    </div>
+                    <OptionPicker
+                      label="Where are you right now?"
+                      required
+                      value={formData.stage}
+                      options={STUDENT_STAGES}
+                      onChange={(v) => updateField('stage', v)}
+                    />
+                    <div>
+                      <label htmlFor="lead-stack" className="mb-2 block text-sm font-medium">
+                        Preferred tech stack <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        id="lead-stack"
+                        value={formData.preferredStack}
+                        onChange={(e) => updateField('preferredStack', e.target.value)}
+                        placeholder="e.g. Python, Flask, MySQL · or ESP32 + sensors"
+                        className="h-12 rounded-xl"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <OptionPicker
+                      label="Project type"
+                      required
+                      value={formData.projectType}
+                      options={PROJECT_TYPES}
+                      onChange={(v) => updateField('projectType', v)}
+                      columns={2}
+                    />
+                    <OptionPicker
+                      label="Budget range"
+                      required
+                      value={formData.budget}
+                      options={budgetRanges}
+                      onChange={(v) => updateField('budget', v)}
+                    />
+                  </>
+                )}
               </>
             )}
 
             {step === 3 && (
               <div>
                 <label htmlFor="lead-message" className="mb-2 block text-sm font-medium">
-                  Project details <span className="text-destructive">*</span>
+                  {isStudentPath ? 'What have you discussed so far?' : 'Project details'}{' '}
+                  <span className="text-destructive">*</span>
                 </label>
                 <Textarea
                   id="lead-message"
                   value={formData.message}
                   onChange={(e) => updateField('message', e.target.value)}
-                  placeholder="Goals, timeline, links to references..."
+                  placeholder={
+                    isStudentPath
+                      ? 'Guide discussions, college requirements, deadline, team size, hardware/kit notes…'
+                      : 'Goals, timeline, links to references...'
+                  }
                   rows={6}
                   className="resize-none rounded-xl"
                 />
                 <p className="text-caption mt-3 flex items-center gap-1.5 text-muted-foreground">
                   <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />
-                  Free consultation included
+                  {isStudentPath
+                    ? 'No budget needed here — we reply with the right student-project path'
+                    : 'Free consultation included'}
                 </p>
               </div>
             )}

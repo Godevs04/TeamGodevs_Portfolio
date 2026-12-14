@@ -18,6 +18,26 @@ export const PROJECT_TYPES = [
   { value: 'other', label: 'Other / not sure' },
 ] as const;
 
+/** Shown only when `VITE_IS_COLLEGE_PROJECT` is enabled. */
+export const INQUIRY_KINDS = [
+  {
+    value: 'client',
+    label: 'Client / product work',
+  },
+  {
+    value: 'student',
+    label: 'Student / college project',
+  },
+] as const;
+
+export const STUDENT_STAGES = [
+  { value: 'exploring', label: 'Exploring topics / need ideas' },
+  { value: 'topic-ready', label: 'Topic decided — need build help' },
+  { value: 'in-progress', label: 'Partially built / stuck' },
+  { value: 'docs-viva', label: 'Docs, PPT or viva help' },
+  { value: 'submission', label: 'Near submission / review' },
+] as const;
+
 export const BUDGET_RANGE_KEYS = [
   'under-50k',
   '50k-1.5l',
