@@ -80,14 +80,20 @@ const TestimonialCarousel = ({
           aria-live="polite"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <StarRating rating={current.rating} />
+            {current.kind === 'product' ? (
+              <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                Our product
+              </span>
+            ) : (
+              <StarRating rating={current.rating} />
+            )}
             <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400/90">
               {current.category}
             </span>
           </div>
 
           <blockquote className="mt-4 text-xl font-semibold leading-tight tracking-tight text-gray-900 dark:text-white sm:text-2xl md:text-[30px]">
-            &ldquo;{current.quote}&rdquo;
+            {current.kind === 'product' ? current.quote : <>&ldquo;{current.quote}&rdquo;</>}
           </blockquote>
 
           <p className="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-400">
@@ -103,7 +109,28 @@ const TestimonialCarousel = ({
             <div className="min-w-0">
               <p className="font-medium text-gray-900 dark:text-white">{current.name}</p>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                {current.role} · <span className="text-gray-700 dark:text-gray-300">{current.company}</span>
+                {current.kind === 'product' ? (
+                  <>
+                    Built by us ·{' '}
+                    {current.website ? (
+                      <a
+                        href={current.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-400"
+                      >
+                        {current.company}
+                      </a>
+                    ) : (
+                      <span className="text-gray-700 dark:text-gray-300">{current.company}</span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {current.role} ·{' '}
+                    <span className="text-gray-700 dark:text-gray-300">{current.company}</span>
+                  </>
+                )}
               </p>
             </div>
           </div>

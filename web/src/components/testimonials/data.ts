@@ -18,6 +18,10 @@ export type Testimonial = {
   role: string;
   company: string;
   category: string;
+  /** Defaults to client feedback. Use `product` for TeamGoDevs-owned products. */
+  kind?: 'client' | 'product';
+  /** Optional live URL — mainly for own-product entries. */
+  website?: string;
   avatar: string;
   rating: number;
   project: string;
@@ -29,6 +33,33 @@ const avatar = (name: string) =>
   `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=059669&color=fff&size=128&bold=true`;
 
 export const testimonials: Testimonial[] = [
+  {
+    id: 'medicore',
+    quote:
+      'MediCore is our pharmacy ERP for India—batch stock with FEFO, GST-ready counter billing, Schedule H1 registers, and books that stay in sync with every sale.',
+    result:
+      'Built in-house for retail and distribution pharmacies: one cloud workspace from the first bill of the morning to month-end compliance exports.',
+    name: 'TeamGoDevs',
+    role: 'Product',
+    company: 'MediCore',
+    category: 'Own product',
+    kind: 'product',
+    website: 'https://medicore.teamgodevs.in/',
+    avatar: avatar('MediCore'),
+    rating: 5,
+    project: 'Pharmacy ERP',
+    beforeAfter: {
+      metric: 'Pharmacy operations',
+      before: 'Scattered tools',
+      after: 'One ERP workspace',
+      growth: 'GST + H1 ready',
+    },
+    impact: [
+      { value: 'FEFO', label: 'Batch stock' },
+      { value: 'GST', label: 'India billing' },
+      { value: 'H1', label: 'Compliance' },
+    ],
+  },
   {
     id: 'lp-future',
     quote:
@@ -214,7 +245,7 @@ export const aggregateMetrics: {
   /** Static value when counter animation is not appropriate */
   display?: string;
 }[] = [
-  { end: 9, suffix: '+', label: 'Products shipped' },
+  { end: 10, suffix: '+', label: 'Products shipped' },
   { end: 5, suffix: '/5', label: 'Founder-rated delivery', decimals: 0 },
   { end: 0, suffix: '', label: 'Typical MVP window', display: '6–8 wk' },
   { end: 100, suffix: '%', label: 'Scope-first builds' },

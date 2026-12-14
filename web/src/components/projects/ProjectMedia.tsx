@@ -194,8 +194,8 @@ const ProjectMedia = ({ study, isHovered }: ProjectMediaProps) => {
         />
       )}
 
-      <div className="absolute left-3 top-3 z-20 flex flex-wrap gap-2">
-        <span className="project-category-badge rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide">
+      <div className="absolute left-3 top-3 z-20 flex max-w-[70%] flex-wrap gap-2">
+        <span className="project-category-badge max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide">
           {study.category}
         </span>
         {isFlagship && (

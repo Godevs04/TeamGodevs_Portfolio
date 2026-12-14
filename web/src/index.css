@@ -1187,17 +1187,18 @@
   @apply border-white/25 bg-white/10;
 }
 
-/* Modal */
+/* Modal — solid surfaces so hero shots never bleed through body content */
 .project-modal-content {
-  @apply border border-gray-200/80 bg-white/95 backdrop-blur-2xl;
+  @apply border border-gray-200/80 bg-white text-foreground shadow-2xl;
 }
 
 .dark .project-modal-content {
-  @apply border-white/10 bg-[#0a1018]/95 text-white;
+  @apply border-white/10 bg-[#0a1018] text-white;
 }
 
 .project-modal-hero {
   background: #f6f8f7;
+  isolation: isolate;
 }
 
 .dark .project-modal-hero {

@@ -3,7 +3,7 @@ import LazyImage from '@/components/ui/lazy-image';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { scrollToSection } from '@/lib/scroll';
-import type { CaseStudy } from './caseStudies';
+import { caseStudyOwnerLabel, type CaseStudy } from './caseStudies';
 import { captureEvent } from '@/lib/captureEvent';
 
 type FeaturedProjectProps = {
@@ -41,14 +41,16 @@ const FeaturedProject = ({ study }: FeaturedProjectProps) => {
             Featured project
           </span>
           <div className="absolute bottom-6 left-6 right-6 lg:hidden">
-            <p className="text-caption text-white/70">{study.client}</p>
+            <p className="text-caption text-white/70">
+              {study.ownership === 'product' ? 'Our product' : study.client}
+            </p>
             <h3 className="text-h2 text-white">{study.title}</h3>
           </div>
         </div>
 
         <div className="flex flex-col justify-center p-6 sm:p-8 md:p-10 lg:p-12">
           <p className="text-caption mb-2 hidden font-semibold uppercase tracking-widest text-primary lg:block">
-            {study.client}
+            {caseStudyOwnerLabel(study)}
           </p>
           <h3 className="text-h2 mb-6 hidden lg:block">{study.title}</h3>
 

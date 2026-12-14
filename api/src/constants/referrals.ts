@@ -34,7 +34,8 @@ export const DEFAULT_REFERRAL_SEEDS: ReferralSeed[] = [
     label: 'Erode Arts × GoDevs — ₹500 off',
     limit: 5,
     headline: 'First 5 students only',
-    public: true,
+    /** Hidden on checkout until shared privately — apply via referral field only. */
+    public: false,
     active: true,
   },
 ];

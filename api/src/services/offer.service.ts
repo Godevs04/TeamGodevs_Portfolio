@@ -121,6 +121,11 @@ async function seedDefaults(): Promise<void> {
         },
       }
     );
+
+    // Keep seed `public: false` in sync so checkout banners stay off until re-enabled in admin.
+    if (!(seed.public ?? false)) {
+      await ReferralOffer.updateOne({ code }, { $set: { public: false } });
+    }
   }
 }
 

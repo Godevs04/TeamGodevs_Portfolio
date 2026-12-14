@@ -10,6 +10,7 @@ import imgWhiteberry from '@/assets/projects/Client9_TheWhiteberry.webp';
 import imgLakshyaCrm from '@/assets/projects/Client10_Lakshya_CRM.webp';
 import imgLakshya from '@/assets/projects/Client11_Lakshya.webp';
 import imgXelarvis from '@/assets/projects/Client12_Xelarvis.webp';
+import imgMedicore from '@/assets/projects/Client13_Medicore.webp';
 
 export type ProjectFilter = 'all' | 'web' | 'mobile' | 'ecommerce' | 'saas';
 
@@ -50,6 +51,8 @@ export type CaseStudy = {
   title: string;
   shortDescription: string;
   client: string;
+  /** Defaults to client work. Use `product` for TeamGoDevs-owned products. */
+  ownership?: 'client' | 'product';
   category: string;
   filters: Exclude<ProjectFilter, 'all'>[];
   variant?: CaseStudyVariant;
@@ -65,6 +68,10 @@ export type CaseStudy = {
   website: string | null;
 };
 
+export function caseStudyOwnerLabel(study: Pick<CaseStudy, 'ownership' | 'client'>): string {
+  return study.ownership === 'product' ? `Our product · ${study.client}` : `Client · ${study.client}`;
+}
+
 export const filterOptions: { id: ProjectFilter; label: string }[] = [
   { id: 'all', label: 'All work' },
   { id: 'web', label: 'Web platforms' },
@@ -74,6 +81,31 @@ export const filterOptions: { id: ProjectFilter; label: string }[] = [
 ];
 
 export const caseStudies: CaseStudy[] = [
+  {
+    id: 'medicore',
+    title: 'MediCore',
+    shortDescription:
+      'Pharmacy ERP for Indian retail and distribution — GST-ready billing, batch inventory, expiry control, and Schedule H1 compliance in one cloud workspace.',
+    client: 'TeamGoDevs',
+    ownership: 'product',
+    category: 'Our product',
+    filters: ['web', 'saas'],
+    cardType: 'saas',
+    problem:
+      'Pharmacies juggle counter billing, batch expiry, GST splits, and Schedule H / H1 registers across spreadsheets and disconnected tools.',
+    solution:
+      'Built MediCore as our own product: FEFO stock allocation, CGST/SGST/IGST by place of supply, purchasing-to-books flow, multi-branch roles, and append-only audit trails.',
+    results: [
+      { value: 'FEFO', label: 'Batch stock' },
+      { value: 'GST', label: 'India-ready' },
+      { value: 'H1', label: 'Registers' },
+    ],
+    image: imgMedicore,
+    imageAlt: 'MediCore pharmacy ERP dashboard with sales, expiry, and batch inventory',
+    imageConfig: { fit: 'cover', position: 'center top', overlay: 'soft' },
+    tags: ['Next.js', 'React', 'Node.js', 'MongoDB', 'GST', 'Razorpay'],
+    website: 'https://medicore.teamgodevs.in/',
+  },
   {
     id: 'lp-future',
     title: 'LP Future',

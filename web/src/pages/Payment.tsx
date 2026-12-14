@@ -14,7 +14,6 @@ import {
   Smartphone,
   Sparkles,
   Tag,
-  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -47,7 +46,7 @@ import {
   STUDENT_PROJECTS_PATH,
   studentProjectPaymentUrl,
 } from '@/lib/features';
-import { fetchLaunchOffers, validateReferralCode, type LaunchOffer } from '@/lib/payment-api';
+import { validateReferralCode } from '@/lib/payment-api';
 import { SITE } from '@/lib/site';
 
 type FormState = {
@@ -151,7 +150,6 @@ const Payment = () => {
   const [referral, setReferral] = useState<AppliedReferral | null>(null);
   const [referralBusy, setReferralBusy] = useState(false);
   const [referralError, setReferralError] = useState<string | null>(null);
-  const [launchOffer, setLaunchOffer] = useState<LaunchOffer | null>(null);
   const { status, error, result, pay, reset, isBusy } = useRazorpayCheckout();
 
   const lockedFromEnrollment = Boolean(enrollment);
@@ -229,22 +227,6 @@ const Payment = () => {
   }, [checkoutKey, enrollmentId]);
 
   useEffect(() => {
-    if (!IS_PAYMENTS_ENABLED) return;
-    let cancelled = false;
-    void fetchLaunchOffers()
-      .then((data) => {
-        if (cancelled) return;
-        setLaunchOffer(data.offers.find((offer) => offer.code === 'GODEVSERODEARTS') ?? data.offers[0] ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setLaunchOffer(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     if (!presetReferral || !IS_PAYMENTS_ENABLED) return;
     void applyReferral(presetReferral);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -267,9 +249,6 @@ const Payment = () => {
         amount: totalInr,
         referral_code: referral?.code,
       });
-      void fetchLaunchOffers()
-        .then((data) => setLaunchOffer(data.offers.find((o) => o.code === 'GODEVSERODEARTS') ?? null))
-        .catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
@@ -301,18 +280,6 @@ const Payment = () => {
         limit: validated.limit,
       });
       setForm((prev) => ({ ...prev, referralCode: validated.code }));
-      if (typeof validated.remaining === 'number' && typeof validated.limit === 'number') {
-        setLaunchOffer((prev) =>
-          prev && prev.code === validated.code
-            ? {
-                ...prev,
-                remaining: validated.remaining ?? prev.remaining,
-                used: validated.used ?? prev.used,
-                available: (validated.remaining ?? 0) > 0,
-              }
-            : prev
-        );
-      }
       const remainingNote =
         typeof validated.remaining === 'number' ? ` · ${validated.remaining} of ${validated.limit} left` : '';
       toast.success(`Saved ${formatINR(validated.discount_inr)} with ${validated.code}${remainingNote}`);
@@ -329,18 +296,9 @@ const Payment = () => {
           : 'Could not apply that referral code.';
       setReferralError(message);
       toast.error(message);
-      void fetchLaunchOffers()
-        .then((data) => setLaunchOffer(data.offers.find((o) => o.code === 'GODEVSERODEARTS') ?? null))
-        .catch(() => undefined);
     } finally {
       setReferralBusy(false);
     }
-  };
-
-  const applyLaunchOffer = () => {
-    if (!launchOffer?.available) return;
-    setForm((prev) => ({ ...prev, referralCode: launchOffer.code }));
-    void applyReferral(launchOffer.code);
   };
 
   const clearReferral = () => {
@@ -614,68 +572,6 @@ const Payment = () => {
                       className="space-y-6 rounded-[1.75rem] border border-border bg-card p-5 shadow-soft sm:p-8"
                       noValidate
                     >
-                      {launchOffer && (
-                        <div
-                          className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 ${
-                            launchOffer.available
-                              ? 'border-primary/35 bg-gradient-to-br from-primary/[0.14] via-primary/[0.05] to-transparent'
-                              : 'border-border bg-muted/40'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0 space-y-1.5">
-                              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                                <Users className="h-3.5 w-3.5" aria-hidden />
-                                {launchOffer.headline ?? 'Limited launch offer'}
-                              </p>
-                              <p className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-                                Flat {formatINR(launchOffer.discount_inr)} off
-                              </p>
-                              <p className="text-sm text-muted-foreground">{launchOffer.label}</p>
-                              <p className="font-mono text-xs font-semibold tracking-wide text-foreground">
-                                Code · {launchOffer.code}
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-border/70 bg-background/80 px-3 py-2 text-center">
-                              <p className="text-2xl font-bold tabular-nums text-foreground">
-                                {launchOffer.remaining}
-                                <span className="text-sm font-medium text-muted-foreground">/{launchOffer.limit}</span>
-                              </p>
-                              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                                spots left
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-3 h-2 overflow-hidden rounded-full bg-background/70">
-                            <div
-                              className="h-full rounded-full bg-primary transition-all"
-                              style={{
-                                width: `${Math.max(0, Math.min(100, (launchOffer.remaining / launchOffer.limit) * 100))}%`,
-                              }}
-                            />
-                          </div>
-                          {launchOffer.available ? (
-                            <Button
-                              type="button"
-                              variant="cta"
-                              size="sm"
-                              className="mt-4"
-                              disabled={isBusy || referralBusy || referral?.code === launchOffer.code}
-                              onClick={applyLaunchOffer}
-                            >
-                              <Sparkles aria-hidden />
-                              {referral?.code === launchOffer.code
-                                ? 'Offer applied'
-                                : `Claim one of the first ${launchOffer.limit}`}
-                            </Button>
-                          ) : (
-                            <p className="mt-3 text-sm font-medium text-muted-foreground">
-                              All {launchOffer.limit} early-bird spots are taken. Thanks for the love — more offers soon.
-                            </p>
-                          )}
-                        </div>
-                      )}
-
                       {!project && (
                         <fieldset className="space-y-4">
                           <legend className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">

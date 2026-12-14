@@ -75,7 +75,7 @@ const Projects = () => {
             </span>
           </h2>
           <p className="mt-5 text-sm leading-relaxed text-gray-600 dark:text-gray-400/90 sm:text-base">
-            Interactive previews from real client builds — hover to explore, open for the full story.
+            Interactive previews from client builds and our own products — hover to explore, open for the full story.
           </p>
         </motion.header>
 
@@ -83,7 +83,7 @@ const Projects = () => {
 
         <div
           className={cn(
-            'mx-auto grid max-w-[1240px] grid-cols-1 justify-items-center gap-6 sm:grid-cols-2 sm:gap-7 lg:grid-cols-3 lg:gap-8',
+            'mx-auto grid max-w-[1240px] grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-7 lg:grid-cols-3 lg:gap-8',
             filteredStudies.length === 0 && 'opacity-50'
           )}
         >
@@ -92,12 +92,12 @@ const Projects = () => {
               filteredStudies.map((study, index) => (
                 <motion.div
                   key={study.id}
-                  layout
+                  layout="position"
                   initial={{ opacity: 0, scale: 0.96 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex w-full max-w-[380px] justify-center"
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  className="w-full min-w-0"
                 >
                   <CaseStudyCard
                     study={study}
