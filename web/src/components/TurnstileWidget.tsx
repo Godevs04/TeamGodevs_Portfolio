@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef } from 'react';
 
 declare global {
   interface Window {
@@ -21,7 +21,12 @@ declare global {
   }
 }
 
-const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileApiLoad';
+const SCRIPT_SRC =
+  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileApiLoad';
+
+export type TurnstileWidgetHandle = {
+  reset: () => void;
+};
 
 type TurnstileWidgetProps = {
   siteKey: string;
@@ -64,51 +69,63 @@ function ensureTurnstileScript(): Promise<void> {
 export const isTurnstileEnabled = () =>
   Boolean(import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim());
 
-const TurnstileWidget = ({ siteKey, action, onToken, className }: TurnstileWidgetProps) => {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const widgetIdRef = useRef<string | null>(null);
-  const reactId = useId();
+const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidgetProps>(
+  function TurnstileWidget({ siteKey, action, onToken, className }, ref) {
+    const hostRef = useRef<HTMLDivElement>(null);
+    const widgetIdRef = useRef<string | null>(null);
+    const reactId = useId();
 
-  useEffect(() => {
-    let cancelled = false;
+    useImperativeHandle(ref, () => ({
+      reset: () => {
+        if (widgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(widgetIdRef.current);
+        }
+        onToken(null);
+      },
+    }));
 
-    void ensureTurnstileScript()
-      .then(() => {
-        if (cancelled || !hostRef.current || !window.turnstile) return;
-        if (widgetIdRef.current) {
+    useEffect(() => {
+      let cancelled = false;
+
+      void ensureTurnstileScript()
+        .then(() => {
+          if (cancelled || !hostRef.current || !window.turnstile) return;
+          if (widgetIdRef.current) {
+            window.turnstile.remove(widgetIdRef.current);
+            widgetIdRef.current = null;
+          }
+          widgetIdRef.current = window.turnstile.render(hostRef.current, {
+            sitekey: siteKey,
+            action,
+            theme: 'light',
+            callback: (token) => onToken(token),
+            'expired-callback': () => onToken(null),
+            'error-callback': () => onToken(null),
+          });
+        })
+        .catch(() => {
+          onToken(null);
+        });
+
+      return () => {
+        cancelled = true;
+        if (widgetIdRef.current && window.turnstile) {
           window.turnstile.remove(widgetIdRef.current);
           widgetIdRef.current = null;
         }
-        widgetIdRef.current = window.turnstile.render(hostRef.current, {
-          sitekey: siteKey,
-          action,
-          theme: 'light',
-          callback: (token) => onToken(token),
-          'expired-callback': () => onToken(null),
-          'error-callback': () => onToken(null),
-        });
-      })
-      .catch(() => {
-        onToken(null);
-      });
+      };
+    }, [action, onToken, siteKey]);
 
-    return () => {
-      cancelled = true;
-      if (widgetIdRef.current && window.turnstile) {
-        window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
-    };
-  }, [action, onToken, siteKey]);
-
-  return (
-    <div
-      ref={hostRef}
-      id={`turnstile-${reactId.replace(/:/g, '')}`}
-      className={className}
-      data-action={action}
-    />
-  );
-};
+    return (
+      <div
+        ref={hostRef}
+        id={`turnstile-${reactId.replace(/:/g, '')}`}
+        className={className}
+        data-sitekey={siteKey}
+        data-action={action}
+      />
+    );
+  }
+);
 
 export default TurnstileWidget;

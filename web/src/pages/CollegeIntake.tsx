@@ -6,7 +6,10 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import PageContainer from '@/components/layout/PageContainer';
 import PageMeta from '@/components/seo/PageMeta';
-import TurnstileWidget, { isTurnstileEnabled } from '@/components/TurnstileWidget';
+import TurnstileWidget, {
+  isTurnstileEnabled,
+  type TurnstileWidgetHandle,
+} from '@/components/TurnstileWidget';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -79,6 +82,7 @@ const CollegeIntake = () => {
   const [abstractFile, setAbstractFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle | null>(null);
   const turnstileRequired = isTurnstileEnabled();
   const onTurnstileToken = useCallback((token: string | null) => {
     setTurnstileToken(token);
@@ -173,11 +177,14 @@ const CollegeIntake = () => {
       });
       if (result.ok === false) {
         toast.error(result.message);
+        // Tokens are single-use — refresh Turnstile before retry.
+        turnstileRef.current?.reset();
         return;
       }
       const { id, checkout_key: checkoutKey } = result.project;
       if (!id || !checkoutKey || id === 'blocked') {
         toast.error('Could not start checkout. Please try again or WhatsApp us.');
+        turnstileRef.current?.reset();
         return;
       }
       toast.success('Intake saved — pay the advance to lock your slot.');
@@ -436,6 +443,7 @@ const CollegeIntake = () => {
                           Security check
                         </p>
                         <TurnstileWidget
+                          ref={turnstileRef}
                           siteKey={TURNSTILE_SITE_KEY}
                           action="college_intake"
                           onToken={onTurnstileToken}
