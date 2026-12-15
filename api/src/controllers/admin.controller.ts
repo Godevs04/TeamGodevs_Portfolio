@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   ADMIN_COOKIE,
+  adminCookieClearOptions,
   adminCookieOptions,
   assertAdminPassword,
   createAdminSessionToken,
@@ -45,7 +46,7 @@ export async function adminLoginHandler(req: Request, res: Response) {
 }
 
 export async function adminLogoutHandler(_req: Request, res: Response) {
-  res.clearCookie(ADMIN_COOKIE, { path: '/' });
+  res.clearCookie(ADMIN_COOKIE, adminCookieClearOptions());
   res.status(200).json({ ok: true });
 }
 

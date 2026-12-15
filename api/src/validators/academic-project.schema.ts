@@ -57,6 +57,9 @@ export const createAcademicProjectSchema = z
     notes: z.string().trim().max(2000).optional().default(''),
     companyWebsite: z.string().max(200).optional().default(''),
     formStartedAt: z.coerce.number().int().positive().optional(),
+    /** Cloudflare Turnstile response token (also accepted as cf-turnstile-response). */
+    turnstileToken: z.string().trim().max(2048).optional().default(''),
+    'cf-turnstile-response': z.string().trim().max(2048).optional(),
   })
   .transform((data, ctx) => {
     const firstReviewAt = parseOptionalDate(data.firstReviewAt, ctx, 'firstReviewAt');
@@ -85,7 +88,30 @@ export const createAcademicProjectSchema = z
       });
     }
 
-    return { ...data, firstReviewAt, secondReviewAt, vivaAt };
+    const turnstileToken = data.turnstileToken || data['cf-turnstile-response'] || '';
+
+    return {
+      studentName: data.studentName,
+      phone: data.phone,
+      email: data.email,
+      registerNumber: data.registerNumber,
+      college: data.college,
+      course: data.course,
+      yearOrSemester: data.yearOrSemester,
+      projectTitle: data.projectTitle,
+      guideName: data.guideName,
+      techStack: data.techStack,
+      topicFinalized: data.topicFinalized,
+      techFinalized: data.techFinalized,
+      guideAuthorized: data.guideAuthorized,
+      firstReviewAt,
+      secondReviewAt,
+      vivaAt,
+      notes: data.notes,
+      companyWebsite: data.companyWebsite,
+      formStartedAt: data.formStartedAt,
+      turnstileToken,
+    };
   });
 
 export type CreateAcademicProjectInput = z.output<typeof createAcademicProjectSchema>;

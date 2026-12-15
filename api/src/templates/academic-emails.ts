@@ -1,9 +1,12 @@
 import { detailRow, escapeHtml, firstName, renderEmailLayout, SITE_URL } from './layout.js';
 import { ACADEMIC_STATUS_LABELS } from '../validators/academic-project.schema.js';
+import { COLLEGE_ADVANCE_INR, COLLEGE_PACKAGE_INR } from '../constants/college-pricing.js';
 
 /** Local shape for email templates — avoids importing the service (circular). */
 type AcademicEmailProject = {
+  id?: string;
   status: string;
+  checkout_key?: string | null;
   student: {
     name: string;
     phone: string;
@@ -26,7 +29,17 @@ type AcademicEmailProject = {
   };
   notes: string | null;
   has_abstract: boolean;
+  payment?: {
+    amount_agreed_inr?: number | null;
+    advance_agreed_inr?: number | null;
+  };
 };
+
+function formatInr(amount: number): string {
+  return `₹${new Intl.NumberFormat('en-IN', {
+    maximumFractionDigits: 0,
+  }).format(amount)}`;
+}
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -43,6 +56,15 @@ function academicStatusLabel(status: string): string {
   return (
     ACADEMIC_STATUS_LABELS[status as keyof typeof ACADEMIC_STATUS_LABELS] ?? status
   );
+}
+
+function academicCheckoutHref(project: AcademicEmailProject): string | null {
+  if (!project.id || !project.checkout_key) return null;
+  const params = new URLSearchParams({
+    academic: project.id,
+    key: project.checkout_key,
+  });
+  return `${SITE_URL}/payment?${params.toString()}`;
 }
 
 export function buildAcademicTeamEmailHtml(project: AcademicEmailProject): string {
@@ -78,28 +100,36 @@ export function buildAcademicTeamEmailHtml(project: AcademicEmailProject): strin
         </td>
       </tr>
     </table>
-    ${
-      project.notes
-        ? `<div style="margin-top:20px;padding:20px;border-radius:18px;background:#f8fafc;border:1px solid #e2e8f0;">
-      <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#64748b;">Notes</p>
-      <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.75;color:#334155;white-space:pre-wrap;">${escapeHtml(project.notes)}</p>
-    </div>`
-        : ''
-    }
   `;
 
   return renderEmailLayout({
     preheader: `College intake — ${project.student.name} · ${project.project.title}`,
-    eyebrow: 'Academic project',
-    headline: 'New college intake received',
-    intro: `A student submitted the college intake form on <strong style="color:#0f172a;">teamgodevs.in</strong>. Open Admin → Academic projects to track reviews and payments.`,
+    eyebrow: 'New college intake',
+    headline: project.student.name,
+    intro: `A student submitted college project intake. Status is <strong style="color:#0f172a;">${escapeHtml(academicStatusLabel(String(project.status)))}</strong>.`,
     body,
     accent: 'emerald',
+    footerNote: `Internal notice from the college intake form on
+          <a href="${SITE_URL}" style="color:#64748b;text-decoration:underline;">teamgodevs.in</a>.`,
   });
 }
 
 export function buildAcademicConfirmationEmailHtml(project: AcademicEmailProject): string {
   const name = firstName(project.student.name);
+  const packageInr = project.payment?.amount_agreed_inr ?? COLLEGE_PACKAGE_INR;
+  const advanceInr = project.payment?.advance_agreed_inr ?? COLLEGE_ADVANCE_INR;
+  const balanceInr = Math.max(0, packageInr - advanceInr);
+  const checkoutHref = academicCheckoutHref(project);
+  const payCta = checkoutHref
+    ? `<a href="${escapeHtml(checkoutHref)}"
+             style="display:inline-block;padding:14px 24px;border-radius:14px;background:linear-gradient(135deg,#10b981,#059669);color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">
+            Pay ${escapeHtml(formatInr(advanceInr))} advance
+          </a>`
+    : `<a href="${SITE_URL}/college-intake"
+             style="display:inline-block;padding:14px 24px;border-radius:14px;background:linear-gradient(135deg,#10b981,#059669);color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">
+            Open college intake
+          </a>`;
+
   const body = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #d1fae5;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 100%);">
       <tr>
@@ -124,25 +154,25 @@ export function buildAcademicConfirmationEmailHtml(project: AcademicEmailProject
       </tr>
     </table>
     <p style="margin:20px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#475569;">
-      Pay the <strong style="color:#0f172a;">₹1,000 advance</strong> to lock your slot — that is when we put your project on the delivery track for the review / viva dates you shared. Package total is ₹2,500 (₹1,500 due before handover).
+      Pay the <strong style="color:#0f172a;">${escapeHtml(formatInr(advanceInr))} advance</strong> to lock your slot — that is when we put your project on the delivery track for the review / viva dates you shared. Package total is ${escapeHtml(formatInr(packageInr))} (${escapeHtml(formatInr(balanceInr))} due before handover).
     </p>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
       <tr>
         <td>
-          <a href="${SITE_URL}/student-projects"
-             style="display:inline-block;padding:14px 24px;border-radius:14px;background:linear-gradient(135deg,#10b981,#059669);color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">
-            Browse student projects
-          </a>
+          ${payCta}
         </td>
       </tr>
     </table>
+    <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#64748b;">
+      Keep this email — the button reopens your secure advance checkout if you closed the payment tab.
+    </p>
   `;
 
   return renderEmailLayout({
-    preheader: `Thanks ${name} — we received your college project details.`,
+    preheader: `Thanks ${name} — pay ${formatInr(advanceInr)} advance to lock your college project slot.`,
     eyebrow: 'Intake confirmed',
     headline: `Thanks, ${name}!`,
-    intro: `Your college project intake is with <strong style="color:#0f172a;">TeamGoDevs</strong>. A teammate will review titles, guide approval, and review dates shortly.`,
+    intro: `Your college project intake is with <strong style="color:#0f172a;">TeamGoDevs</strong>. Pay the advance to lock your slot — a teammate will then review titles, guide approval, and review dates.`,
     body,
     accent: 'emerald',
     footerNote: `You received this because you submitted the college intake form on

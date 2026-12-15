@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_RAZORPAY_KEY_ID?: string;
   /** "true" enables the Student / College Projects catalog */
   readonly VITE_IS_COLLEGE_PROJECT?: string;
+  /** Cloudflare Turnstile site key (public) for college intake */
+  readonly VITE_TURNSTILE_SITE_KEY?: string;
 }
 
 interface ImportMeta {

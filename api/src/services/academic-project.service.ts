@@ -23,7 +23,9 @@ import {
   type UpdateAcademicProjectAdminInput,
 } from '../validators/academic-project.schema.js';
 import { sendEmails } from './email.service.js';
+import { getAbstractObject, putAbstractObject } from './object-storage.service.js';
 import { checkAcademicRateLimit } from './rate-limit.service.js';
+import { assertTurnstileToken } from './turnstile.service.js';
 
 export const ABSTRACT_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -179,6 +181,7 @@ function toPublicView(doc: AcademicProjectDoc): AcademicProjectPublicView {
     notes: doc.notes ?? null,
     has_abstract: Boolean(
       doc.abstractFile?.filename ||
+        doc.abstractFile?.storageKey ||
         (doc.abstractFile as { data?: unknown } | null | undefined)?.data
     ),
     created_at: iso((doc as { createdAt?: Date }).createdAt ?? null),
@@ -219,6 +222,10 @@ function validateAbstract(file: AbstractUpload | null | undefined): AbstractUplo
   }
   if (file.size > ABSTRACT_MAX_BYTES || file.buffer.length > ABSTRACT_MAX_BYTES) {
     throw new HttpError(400, 'Abstract PDF must be 5 MB or smaller.');
+  }
+  const header = file.buffer.subarray(0, 5).toString('utf8');
+  if (header !== '%PDF-') {
+    throw new HttpError(400, 'Abstract must be a valid PDF file.');
   }
   return file;
 }
@@ -279,6 +286,12 @@ export async function createAcademicProject(
     };
   }
 
+  await assertTurnstileToken({
+    token: parsed.data.turnstileToken,
+    expectedAction: 'college_intake',
+    remoteIp: meta.ipAddress,
+  });
+
   const input: CreateAcademicProjectInput = parsed.data;
   const rateLimit = await checkAcademicRateLimit(meta.ipAddress, input.email);
   if (!rateLimit.allowed) {
@@ -290,6 +303,32 @@ export async function createAcademicProject(
   }
 
   const abstractFile = validateAbstract(abstract);
+  let abstractMeta: {
+    filename: string;
+    contentType: string;
+    size: number;
+    storageKey: string | null;
+    storageProvider: 'cloudinary' | 'local' | 'mongo' | null;
+    storageUrl: string | null;
+    data: Buffer | null;
+  } | null = null;
+
+  if (abstractFile) {
+    const stored = await putAbstractObject({
+      filename: abstractFile.filename,
+      contentType: 'application/pdf',
+      buffer: abstractFile.buffer,
+    });
+    abstractMeta = {
+      filename: stored.filename.slice(0, 180),
+      contentType: stored.contentType,
+      size: stored.size,
+      storageKey: stored.key,
+      storageProvider: stored.provider,
+      storageUrl: stored.url ?? null,
+      data: null,
+    };
+  }
 
   const created = await AcademicProject.create({
     status: 'awaiting_advance',
@@ -323,14 +362,7 @@ export async function createAcademicProject(
       amountReceivedInr: 0,
       paymentNotes: null,
     },
-    abstractFile: abstractFile
-      ? {
-          filename: abstractFile.filename.slice(0, 180),
-          contentType: 'application/pdf',
-          size: abstractFile.buffer.length,
-          data: abstractFile.buffer,
-        }
-      : null,
+    abstractFile: abstractMeta,
     source: 'college_intake',
     ipAddress: meta.ipAddress,
     userAgent: meta.userAgent,
@@ -454,6 +486,20 @@ export async function updateAcademicProjectAdmin(
   if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Academic project not found.');
   if (!isDatabaseReady()) throw new HttpError(503, 'Database is not ready.');
 
+  if (input.status && input.status !== 'awaiting_advance' && input.status !== 'cancelled') {
+    const current = await AcademicProject.findById(id).select('advancePaidAt status payment').lean();
+    if (!current) throw new HttpError(404, 'Academic project not found.');
+    const advance = current.payment?.advanceAgreedInr ?? COLLEGE_ADVANCE_INR;
+    const received = current.payment?.amountReceivedInr ?? 0;
+    const paid = Boolean(current.advancePaidAt) || received >= advance;
+    if (!paid) {
+      throw new HttpError(
+        400,
+        'Advance must be paid before moving this project into the delivery pipeline.'
+      );
+    }
+  }
+
   const $set: Record<string, unknown> = {};
   if (input.status) $set.status = input.status;
   if (input.internalNotes !== undefined) $set.internalNotes = input.internalNotes;
@@ -559,11 +605,27 @@ export async function getAcademicAbstract(
   if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Academic project not found.');
   if (!isDatabaseReady()) throw new HttpError(503, 'Database is not ready.');
   const doc = await AcademicProject.findById(id).select('abstractFile').lean();
-  if (!doc?.abstractFile?.data) throw new HttpError(404, 'No abstract PDF uploaded for this project.');
+  if (!doc?.abstractFile) throw new HttpError(404, 'No abstract PDF uploaded for this project.');
+
+  const meta = doc.abstractFile;
+  let buffer: Buffer | null = null;
+
+  if (meta.storageKey || meta.storageUrl) {
+    buffer = await getAbstractObject({
+      provider: meta.storageProvider,
+      key: meta.storageKey,
+      url: meta.storageUrl,
+    });
+  } else if (meta.data) {
+    buffer = Buffer.from(meta.data.buffer ?? meta.data);
+  }
+
+  if (!buffer) throw new HttpError(404, 'No abstract PDF uploaded for this project.');
+
   return {
-    buffer: Buffer.from(doc.abstractFile.data.buffer ?? doc.abstractFile.data),
-    filename: doc.abstractFile.filename || 'abstract.pdf',
-    contentType: doc.abstractFile.contentType || 'application/pdf',
+    buffer,
+    filename: meta.filename || 'abstract.pdf',
+    contentType: meta.contentType || 'application/pdf',
   };
 }
 

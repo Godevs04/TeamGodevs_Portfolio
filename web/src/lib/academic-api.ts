@@ -20,6 +20,7 @@ export type AcademicProjectCreatePayload = {
   notes?: string;
   companyWebsite?: string;
   formStartedAt?: number;
+  turnstileToken?: string;
   abstractFile?: File | null;
 };
 
@@ -84,6 +85,10 @@ export async function submitAcademicProject(
   if (payload.notes) form.append('notes', payload.notes);
   form.append('companyWebsite', payload.companyWebsite ?? '');
   if (payload.formStartedAt) form.append('formStartedAt', String(payload.formStartedAt));
+  if (payload.turnstileToken) {
+    form.append('turnstileToken', payload.turnstileToken);
+    form.append('cf-turnstile-response', payload.turnstileToken);
+  }
   if (payload.abstractFile) form.append('abstract', payload.abstractFile);
 
   try {

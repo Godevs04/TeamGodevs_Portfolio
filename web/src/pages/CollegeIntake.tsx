@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, FileUp, Loader2, Lock, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import PageContainer from '@/components/layout/PageContainer';
 import PageMeta from '@/components/seo/PageMeta';
+import TurnstileWidget, { isTurnstileEnabled } from '@/components/TurnstileWidget';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +22,8 @@ import {
 import { academicCheckoutUrl, IS_COLLEGE_PROJECT, STUDENT_PROJECTS_PATH } from '@/lib/features';
 import { SITE } from '@/lib/site';
 import { cn } from '@/lib/utils';
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? '';
 
 const STEPS = [
   { id: 1, title: 'Student', description: 'Who you are' },
@@ -75,6 +78,11 @@ const CollegeIntake = () => {
   const [form, setForm] = useState<FormState>(initialForm);
   const [abstractFile, setAbstractFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRequired = isTurnstileEnabled();
+  const onTurnstileToken = useCallback((token: string | null) => {
+    setTurnstileToken(token);
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -148,6 +156,10 @@ const CollegeIntake = () => {
     // Explicit CTA only — never from native form submit / Enter / step transitions.
     if (step !== STEPS.length || submitting) return;
     if (!validateStep()) return;
+    if (turnstileRequired && !turnstileToken) {
+      toast.error('Please complete the security check before continuing.');
+      return;
+    }
     setSubmitting(true);
     try {
       // Always send empty honeypot from the SPA — password managers autofill
@@ -157,6 +169,7 @@ const CollegeIntake = () => {
         abstractFile,
         companyWebsite: '',
         formStartedAt: startedAt.current,
+        turnstileToken: turnstileToken ?? '',
       });
       if (result.ok === false) {
         toast.error(result.message);
@@ -417,6 +430,18 @@ const CollegeIntake = () => {
                         className="rounded-xl"
                       />
                     </Field>
+                    {turnstileRequired ? (
+                      <div className="rounded-xl border border-border bg-muted/20 p-3">
+                        <p className="mb-2 text-xs font-medium text-muted-foreground">
+                          Security check
+                        </p>
+                        <TurnstileWidget
+                          siteKey={TURNSTILE_SITE_KEY}
+                          action="college_intake"
+                          onToken={onTurnstileToken}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 )}
 
@@ -442,7 +467,7 @@ const CollegeIntake = () => {
                       type="button"
                       variant="gradient"
                       className="h-11 flex-1 rounded-xl"
-                      disabled={submitting}
+                      disabled={submitting || (turnstileRequired && !turnstileToken)}
                       onClick={() => void submitIntake()}
                     >
                       {submitting ? (

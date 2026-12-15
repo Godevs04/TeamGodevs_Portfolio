@@ -21,6 +21,7 @@ import {
   StatusBadge,
 } from '@/pages/admin/admin-ui';
 import { statusLabel } from '@/pages/admin/admin-utils';
+import { useAdminLiveRefresh } from '@/hooks/use-admin-live-refresh';
 
 const ENROLL_COLUMNS = [
   { id: 'awaiting_payment', title: 'Awaiting pay', next: ['paid', 'cancelled'] },
@@ -69,8 +70,8 @@ const AdminPipeline = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     try {
       const [enrollData, academicData] = await Promise.all([
         fetchAdminEnrollments({ status: 'all' }),
@@ -79,15 +80,20 @@ const AdminPipeline = () => {
       setEnrollments(enrollData.items);
       setAcademic(academicData.items);
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : 'Could not load pipeline.');
+      if (!opts?.silent) {
+        toast.error(error instanceof ApiError ? error.message : 'Could not load pipeline.');
+      }
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const silentRefresh = useCallback(() => load({ silent: true }), [load]);
+  useAdminLiveRefresh(silentRefresh);
 
   const enrollGrouped = useMemo(() => {
     const map: Record<string, AdminEnrollment[]> = {};
@@ -124,10 +130,20 @@ const AdminPipeline = () => {
   };
 
   const moveAcademic = async (id: string, next: string) => {
+    const item = academic.find((row) => row.id === id);
+    if (
+      item &&
+      next !== 'awaiting_advance' &&
+      next !== 'cancelled' &&
+      !item.payment.advance_paid
+    ) {
+      toast.error('Advance must be paid before moving into the pipeline.');
+      return;
+    }
     setBusyId(id);
     try {
       const data = await updateAdminAcademicProject(id, { status: next });
-      setAcademic((prev) => prev.map((item) => (item.id === id ? data.project : item)));
+      setAcademic((prev) => prev.map((row) => (row.id === id ? data.project : row)));
       toast.success(`Moved to ${statusLabel(next)}`);
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : 'Could not update status.');
@@ -293,17 +309,28 @@ const AdminPipeline = () => {
                         </div>
                         {column.next.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-1.5">
-                            {column.next.map((next) => (
-                              <button
-                                key={next}
-                                type="button"
-                                disabled={busyId === item.id}
-                                onClick={() => void moveAcademic(item.id, next)}
-                                className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
-                              >
-                                → {statusLabel(next)}
-                              </button>
-                            ))}
+                            {column.next.map((next) => {
+                              const needsAdvance =
+                                next !== 'awaiting_advance' &&
+                                next !== 'cancelled' &&
+                                !item.payment.advance_paid;
+                              return (
+                                <button
+                                  key={next}
+                                  type="button"
+                                  disabled={busyId === item.id || needsAdvance}
+                                  title={
+                                    needsAdvance
+                                      ? 'Advance must be paid before moving into the pipeline'
+                                      : undefined
+                                  }
+                                  onClick={() => void moveAcademic(item.id, next)}
+                                  className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
+                                >
+                                  → {statusLabel(next)}
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </div>

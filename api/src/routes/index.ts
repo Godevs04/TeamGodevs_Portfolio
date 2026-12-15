@@ -45,7 +45,7 @@ import {
   verifyPaymentHandler,
 } from '../controllers/payment.controller.js';
 import { requireAdmin } from '../middleware/require-admin.js';
-import { contactLimiter, paymentLimiter } from '../middleware/rate-limiters.js';
+import { adminLoginLimiter, contactLimiter, paymentLimiter } from '../middleware/rate-limiters.js';
 import { HttpError } from '../utils/http-error.js';
 import type { NextFunction, Request, Response } from 'express';
 
@@ -92,7 +92,7 @@ apiRouter.post('/enrollments', paymentLimiter, createEnrollmentHandler);
 apiRouter.post('/enrollments/resume', paymentLimiter, resumeEnrollmentHandler);
 apiRouter.get('/enrollments/:enrollmentId', paymentLimiter, getEnrollmentHandler);
 
-apiRouter.post('/admin/login', paymentLimiter, adminLoginHandler);
+apiRouter.post('/admin/login', adminLoginLimiter, adminLoginHandler);
 apiRouter.post('/admin/logout', adminLogoutHandler);
 apiRouter.get('/admin/me', adminMeHandler);
 apiRouter.get('/admin/dashboard', requireAdmin, adminDashboardHandler);

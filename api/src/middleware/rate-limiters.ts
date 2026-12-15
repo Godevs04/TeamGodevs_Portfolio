@@ -18,3 +18,12 @@ export const paymentLimiter = rateLimit({
   legacyHeaders: false,
   message: message('Too many payment attempts. Please wait a few minutes and try again.'),
 });
+
+/** Shared studio password — keep login attempts tight. */
+export const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: message('Too many sign-in attempts. Please wait a few minutes and try again.'),
+});

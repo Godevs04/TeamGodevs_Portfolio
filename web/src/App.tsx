@@ -6,6 +6,7 @@ import { Toaster as HotToaster } from "react-hot-toast";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LocalePricingProvider } from "@/contexts/LocalePricingContext";
 import RouterBridge from "@/components/layout/RouterBridge";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import {
   ADMIN_PATH,
   ENROLL_PATH,
@@ -38,6 +39,7 @@ const App = () => (
       <LocalePricingProvider>
         <TooltipProvider>
           <HotToaster position="top-right" />
+          <ErrorBoundary>
           <BrowserRouter>
             <RouterBridge />
             <Routes>
@@ -146,6 +148,7 @@ const App = () => (
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>
+          </ErrorBoundary>
         </TooltipProvider>
       </LocalePricingProvider>
     </ThemeProvider>

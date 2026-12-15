@@ -4,7 +4,8 @@ import { createSignedToken, verifySignedToken } from '../utils/signed-token.js';
 import { HttpError } from '../utils/http-error.js';
 
 export const ADMIN_COOKIE = 'tg_admin_session';
-const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** 12 hours — shared studio password; keep sessions short. */
+const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
 export function isAdminConfigured(): boolean {
   return Boolean(env.adminPassword && env.adminSessionSecret);
@@ -49,6 +50,16 @@ export function adminCookieOptions(maxAgeMs = SESSION_TTL_SECONDS * 1000) {
     sameSite: 'lax' as const,
     path: '/',
     maxAge: maxAgeMs,
+  };
+}
+
+/** Must mirror set-cookie flags or browsers keep the session cookie. */
+export function adminCookieClearOptions() {
+  return {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: 'lax' as const,
+    path: '/',
   };
 }
 

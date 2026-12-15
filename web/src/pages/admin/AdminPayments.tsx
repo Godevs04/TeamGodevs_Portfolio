@@ -27,6 +27,7 @@ import {
   StatusBadge,
 } from '@/pages/admin/admin-ui';
 import { formatWhen } from '@/pages/admin/admin-utils';
+import { useAdminLiveRefresh } from '@/hooks/use-admin-live-refresh';
 
 const PAID_STATUSES = new Set(['paid', 'in_delivery', 'delivered']);
 
@@ -62,8 +63,8 @@ const AdminPayments = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     try {
       const [enrollData, academicData] = await Promise.all([
         fetchAdminEnrollments({ q: q.trim() || undefined, status: 'all' }),
@@ -82,9 +83,11 @@ const AdminPayments = () => {
         )
       );
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : 'Could not load payments.');
+      if (!opts?.silent) {
+        toast.error(error instanceof ApiError ? error.message : 'Could not load payments.');
+      }
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, [q]);
 
@@ -94,6 +97,9 @@ const AdminPayments = () => {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  const silentRefresh = useCallback(() => load({ silent: true }), [load]);
+  useAdminLiveRefresh(silentRefresh);
 
   const rows = useMemo((): PaymentRow[] => {
     const enrollRows: PaymentRow[] = enrollments.map((item) => ({

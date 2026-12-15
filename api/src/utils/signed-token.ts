@@ -3,9 +3,9 @@ import { env } from '../config/env.js';
 import { HttpError } from './http-error.js';
 
 function secret(): string {
-  const value = env.adminSessionSecret ?? env.razorpayKeySecret;
+  const value = env.tokenSigningSecret ?? env.adminSessionSecret;
   if (!value) {
-    throw new HttpError(503, 'Signing secret is not configured.');
+    throw new HttpError(503, 'TOKEN_SIGNING_SECRET (or ADMIN_SESSION_SECRET) is not configured.');
   }
   return value;
 }

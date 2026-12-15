@@ -243,6 +243,10 @@ async function findReusableAcademicOrder(
 }
 
 export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): Promise<CreateOrderResult> {
+  if (!isDatabaseReady()) {
+    throw new HttpError(503, 'Payment is temporarily unavailable. Please try again shortly.');
+  }
+
   let enrollmentId: string | null = null;
   let academicProjectId: string | null = null;
   let customer: ResolvedCustomer;
@@ -413,63 +417,64 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     throw toHttpError(error);
   }
 
-  if (isDatabaseReady()) {
-    try {
-      const order = await Order.create({
-        razorpayOrderId: razorpayOrder.id,
-        enrollmentId,
-        academicProjectId,
-        amount,
-        subtotal: item.amount,
-        discountPaise: discount,
-        referralCode: referral?.code ?? null,
-        currency: input.currency,
-        receipt,
-        purpose,
-        item: { id: item.id, name: item.name, code: item.code, tier: item.tier },
-        customer: {
-          name: customer.name,
-          email: customer.email,
-          phone: customer.phone,
-          college: customer.college ?? null,
-        },
-        notes,
-        ipAddress: meta.ipAddress,
-        userAgent: meta.userAgent,
-      });
+  try {
+    const order = await Order.create({
+      razorpayOrderId: razorpayOrder.id,
+      enrollmentId,
+      academicProjectId,
+      amount,
+      subtotal: item.amount,
+      discountPaise: discount,
+      referralCode: referral?.code ?? null,
+      currency: input.currency,
+      receipt,
+      purpose,
+      item: { id: item.id, name: item.name, code: item.code, tier: item.tier },
+      customer: {
+        name: customer.name,
+        email: customer.email,
+        phone: customer.phone,
+        college: customer.college ?? null,
+      },
+      notes,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
 
-      if (enrollmentId) {
-        await Enrollment.updateOne(
-          { _id: enrollmentId },
-          {
-            $set: {
-              status: 'awaiting_payment',
-              orderId: order._id,
-              razorpayOrderId: razorpayOrder.id,
-              amountPaise: amount,
-              receipt,
-            },
-          }
-        );
-      }
-
-      if (academicProjectId) {
-        await AcademicProject.updateOne(
-          { _id: academicProjectId },
-          {
-            $set: {
-              orderId: order._id,
-              razorpayOrderId: razorpayOrder.id,
-              receipt,
-            },
-          }
-        );
-      }
-    } catch (error) {
-      console.error(`Failed to save order ${razorpayOrder.id}:`, error);
+    if (enrollmentId) {
+      await Enrollment.updateOne(
+        { _id: enrollmentId },
+        {
+          $set: {
+            status: 'awaiting_payment',
+            orderId: order._id,
+            razorpayOrderId: razorpayOrder.id,
+            amountPaise: amount,
+            receipt,
+          },
+        }
+      );
     }
-  } else {
-    console.warn(`Database not connected — order ${razorpayOrder.id} was not saved.`);
+
+    if (academicProjectId) {
+      await AcademicProject.updateOne(
+        { _id: academicProjectId },
+        {
+          $set: {
+            orderId: order._id,
+            razorpayOrderId: razorpayOrder.id,
+            receipt,
+          },
+        }
+      );
+    }
+  } catch (error) {
+    console.error(`Failed to save order ${razorpayOrder.id}:`, error);
+    await releaseReferralSlot(referral?.code);
+    throw new HttpError(
+      503,
+      'Could not save your order. Please try again. If money was deducted, contact us with your Razorpay payment ID.'
+    );
   }
 
   return {
@@ -729,6 +734,8 @@ export async function getOrderStatus(orderId: string) {
     throw new HttpError(404, 'Order not found.');
   }
 
+  // Public status only — never mint invoice_token here (anyone with order_* could download PII).
+  // Tokens are issued only from verify-payment after a valid Razorpay signature.
   return {
     order_id: order.razorpayOrderId,
     status: order.status,
@@ -738,7 +745,7 @@ export async function getOrderStatus(orderId: string) {
     item: { name: order.item?.name ?? null, code: order.item?.code ?? null },
     payment_id: order.razorpayPaymentId,
     paid_at: order.paidAt,
-    invoice_token: order.status === 'paid' ? createInvoiceDownloadToken(order.razorpayOrderId) : null,
+    invoice_token: null,
   };
 }
 

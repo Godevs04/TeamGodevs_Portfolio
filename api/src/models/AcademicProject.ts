@@ -20,7 +20,17 @@ const abstractFileSchema = new Schema(
     filename: { type: String, required: true },
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
-    data: { type: Buffer, required: true },
+    /** Object storage key (Cloudinary public_id / local path). Prefer over legacy `data`. */
+    storageKey: { type: String, default: null },
+    storageProvider: {
+      type: String,
+      enum: ['cloudinary', 'local', 'mongo', 'r2'],
+      default: null,
+    },
+    /** Cloudinary secure URL (when storageProvider is cloudinary). */
+    storageUrl: { type: String, default: null },
+    /** Legacy Mongo BSON buffer — kept for older rows only; new uploads leave this null. */
+    data: { type: Buffer, default: null },
   },
   { _id: false }
 );

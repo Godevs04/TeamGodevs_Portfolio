@@ -13,6 +13,40 @@ async function main() {
 
   if (!isRazorpayConfigured()) {
     console.warn('RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET not set — payment endpoints will return 503.');
+  } else if (env.isProduction && !env.razorpayWebhookSecret) {
+    console.error(
+      'RAZORPAY_WEBHOOK_SECRET is required in production so paid orders sync when the browser verify step is missed.'
+    );
+    process.exit(1);
+  } else if (!env.razorpayWebhookSecret) {
+    console.warn(
+      'RAZORPAY_WEBHOOK_SECRET not set — paid state depends on browser verify-payment only.'
+    );
+  }
+
+  if (!env.tokenSigningSecret && !env.adminSessionSecret) {
+    if (env.isProduction) {
+      console.error('TOKEN_SIGNING_SECRET (or ADMIN_SESSION_SECRET) is required in production.');
+      process.exit(1);
+    }
+    console.warn('TOKEN_SIGNING_SECRET / ADMIN_SESSION_SECRET not set — signed tokens will fail.');
+  } else if (!env.tokenSigningSecret) {
+    console.warn(
+      'TOKEN_SIGNING_SECRET not set — falling back to ADMIN_SESSION_SECRET for invoice tokens.'
+    );
+  }
+
+  if (env.isProduction && !env.turnstileSecret) {
+    console.error('TURNSTILE_SECRET is required in production for college intake bot protection.');
+    process.exit(1);
+  } else if (!env.turnstileSecret) {
+    console.warn('TURNSTILE_SECRET not set — college intake Turnstile checks are skipped in development.');
+  }
+
+  if (env.isProduction && !(env.cloudinaryCloudName && env.cloudinaryApiKey && env.cloudinaryApiSecret)) {
+    console.warn(
+      'CLOUDINARY_* not fully configured — abstract PDF uploads will fail in production.'
+    );
   }
 
   // Bind 0.0.0.0 so Render's port scanner (and other hosts) can reach the process.

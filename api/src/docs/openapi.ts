@@ -357,7 +357,7 @@ export function buildOpenApiDocument(serverUrl: string) {
         get: {
           tags: ['Payments'],
           operationId: 'getOrder',
-          summary: 'Get order status',
+          summary: 'Get order status (no invoice download token — use verify-payment for that)',
           parameters: [
             {
               name: 'orderId',

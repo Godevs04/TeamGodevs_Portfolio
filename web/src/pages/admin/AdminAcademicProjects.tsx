@@ -224,6 +224,14 @@ const AdminAcademicProjects = () => {
 
   const setPipeline = async (next: string) => {
     if (!detail) return;
+    if (
+      next !== 'awaiting_advance' &&
+      next !== 'cancelled' &&
+      !detail.payment.advance_paid
+    ) {
+      toast.error('Advance must be paid before moving into the pipeline.');
+      return;
+    }
     setBusy(true);
     try {
       const data = await updateAdminAcademicProject(detail.id, { status: next });
@@ -709,23 +717,39 @@ const AdminAcademicProjects = () => {
                   Update status
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {PIPELINE_ACTIONS.map((next) => (
-                    <button
-                      key={next}
-                      type="button"
-                      disabled={busy || detail.status === next}
-                      onClick={() => void setPipeline(next)}
-                      className={cn(
-                        'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition disabled:opacity-40',
-                        detail.status === next
-                          ? 'bg-emerald-700 text-white'
-                          : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      )}
-                    >
-                      {statusLabel(next)}
-                    </button>
-                  ))}
+                  {PIPELINE_ACTIONS.map((next) => {
+                    const needsAdvance =
+                      next !== 'awaiting_advance' &&
+                      next !== 'cancelled' &&
+                      !detail.payment.advance_paid;
+                    return (
+                      <button
+                        key={next}
+                        type="button"
+                        disabled={busy || detail.status === next || needsAdvance}
+                        title={
+                          needsAdvance
+                            ? 'Advance must be paid before moving into the pipeline'
+                            : undefined
+                        }
+                        onClick={() => void setPipeline(next)}
+                        className={cn(
+                          'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition disabled:opacity-40',
+                          detail.status === next
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        )}
+                      >
+                        {statusLabel(next)}
+                      </button>
+                    );
+                  })}
                 </div>
+                {!detail.payment.advance_paid ? (
+                  <p className="text-xs text-amber-800/80">
+                    Waiting on advance — delivery statuses unlock after Razorpay payment.
+                  </p>
+                ) : null}
               </section>
 
               <section className="space-y-2">

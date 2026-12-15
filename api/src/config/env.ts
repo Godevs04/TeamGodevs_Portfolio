@@ -65,10 +65,23 @@ export const env = {
 
   /** Shared studio password for /admin (plaintext compared via timing-safe scrypt). */
   adminPassword: optional('ADMIN_PASSWORD'),
-  /** HMAC secret for admin session cookies + invoice download tokens. */
+  /** HMAC secret for admin session cookies (also used as token signing fallback). */
   adminSessionSecret: optional('ADMIN_SESSION_SECRET'),
+  /** Dedicated HMAC secret for invoice / signed tokens. Prefer over ADMIN_SESSION_SECRET. */
+  tokenSigningSecret: optional('TOKEN_SIGNING_SECRET'),
   /** How long unpaid Razorpay orders are reused for the same enrollment (minutes). */
   orderReuseTtlMinutes: int('ORDER_REUSE_TTL_MINUTES', 45),
+
+  /** Cloudflare Turnstile (college intake). */
+  turnstileSecret: optional('TURNSTILE_SECRET'),
+  turnstileHostnames: list('TURNSTILE_HOSTNAMES', ['localhost', '127.0.0.1', 'www.teamgodevs.in', 'teamgodevs.in']),
+
+  /** Cloudinary — academic abstract PDFs (raw uploads). */
+  cloudinaryCloudName: optional('CLOUDINARY_CLOUD_NAME'),
+  cloudinaryApiKey: optional('CLOUDINARY_API_KEY'),
+  cloudinaryApiSecret: optional('CLOUDINARY_API_SECRET'),
+  /** Local abstract storage (dev only when Cloudinary is unset). */
+  abstractStorageDir: optional('ABSTRACT_STORAGE_DIR') ?? './storage/abstracts',
 
   /** Local dev only: simulate the visitor country for geo pricing (IN, US, GB…). */
   devViewerCountry: optional('DEV_VIEWER_COUNTRY')?.toUpperCase(),
