@@ -8,7 +8,7 @@ import PageContainer from '@/components/layout/PageContainer';
 import { scrollToSection } from '@/lib/scroll';
 import { cn } from '@/lib/utils';
 import { captureEvent } from '@/lib/captureEvent';
-import { IS_COLLEGE_PROJECT, STUDENT_PROJECTS_PATH } from '@/lib/features';
+import { COLLEGE_INTAKE_PATH, IS_COLLEGE_PROJECT, STUDENT_PROJECTS_PATH } from '@/lib/features';
 
 type NavItem = { id: string; label: string; shortLabel?: string; to?: string };
 
@@ -28,8 +28,20 @@ const STUDENT_NAV_ITEM: NavItem = {
   to: STUDENT_PROJECTS_PATH,
 };
 
+const COLLEGE_INTAKE_NAV_ITEM: NavItem = {
+  id: 'college-intake',
+  label: 'College intake',
+  shortLabel: 'Intake',
+  to: COLLEGE_INTAKE_PATH,
+};
+
 const navItems: NavItem[] = IS_COLLEGE_PROJECT
-  ? [...sectionNavItems.slice(0, 4), STUDENT_NAV_ITEM, ...sectionNavItems.slice(4)]
+  ? [
+      ...sectionNavItems.slice(0, 4),
+      STUDENT_NAV_ITEM,
+      COLLEGE_INTAKE_NAV_ITEM,
+      ...sectionNavItems.slice(4),
+    ]
   : sectionNavItems;
 
 const Navbar = () => {
@@ -38,7 +50,11 @@ const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [scrollSection, setActiveSection] = useState('home');
   const activeSection =
-    location.pathname === STUDENT_PROJECTS_PATH ? STUDENT_NAV_ITEM.id : scrollSection;
+    location.pathname === STUDENT_PROJECTS_PATH
+      ? STUDENT_NAV_ITEM.id
+      : location.pathname === COLLEGE_INTAKE_PATH
+        ? COLLEGE_INTAKE_NAV_ITEM.id
+        : scrollSection;
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {

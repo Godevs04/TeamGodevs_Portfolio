@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { isDatabaseReady } from '../config/db.js';
+import { AcademicProject } from '../models/AcademicProject.js';
 import { ContactInquiry } from '../models/ContactInquiry.js';
 
 export type RateLimitResult = { allowed: true } | { allowed: false; message: string };
@@ -56,6 +57,57 @@ export async function checkContactRateLimit(
     }
   } catch (error) {
     console.error('Contact rate limit check failed:', error);
+  }
+
+  return { allowed: true };
+}
+
+export async function checkAcademicRateLimit(
+  ipAddress: string | null,
+  email: string
+): Promise<RateLimitResult> {
+  if (!isDatabaseReady()) {
+    return { allowed: true };
+  }
+
+  const perHour = env.contactRateLimitHour;
+  const perDay = env.contactRateLimitDay;
+
+  try {
+    if (ipAddress) {
+      const [hourCount, dayCount] = await Promise.all([
+        AcademicProject.countDocuments({ ipAddress, createdAt: { $gte: since(HOUR_MS) } }),
+        AcademicProject.countDocuments({ ipAddress, createdAt: { $gte: since(24 * HOUR_MS) } }),
+      ]);
+
+      if (hourCount >= perHour) {
+        return {
+          allowed: false,
+          message: 'Too many submissions from your network. Please try again in an hour.',
+        };
+      }
+
+      if (dayCount >= perDay) {
+        return {
+          allowed: false,
+          message: 'Daily intake limit reached. Please WhatsApp or email hello@teamgodevs.in.',
+        };
+      }
+    }
+
+    const emailHourCount = await AcademicProject.countDocuments({
+      'student.email': email.toLowerCase(),
+      createdAt: { $gte: since(HOUR_MS) },
+    });
+
+    if (emailHourCount >= perHour) {
+      return {
+        allowed: false,
+        message: 'You already submitted college intake recently. We will follow up shortly.',
+      };
+    }
+  } catch (error) {
+    console.error('Academic rate limit check failed:', error);
   }
 
   return { allowed: true };

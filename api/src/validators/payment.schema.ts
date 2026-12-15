@@ -25,7 +25,7 @@ const itemSchema = z.object({
 export const createOrderSchema = z
   .object({
     purpose: z.enum(PAYMENT_PURPOSES).default('custom'),
-    /** Smallest currency unit (paise). Ignored for catalog items — priced server-side. */
+    /** Smallest currency unit (paise). Ignored for catalog / college-advance — priced server-side. */
     amount: z.coerce
       .number({ invalid_type_error: 'Amount must be a number' })
       .int('Amount must be in paise (whole number)')
@@ -39,19 +39,47 @@ export const createOrderSchema = z
     referralCode: z.string().trim().max(40).optional(),
     /** Links checkout to a prior intake form submission. */
     enrollmentId: z.string().trim().min(1).max(40).optional(),
+    /** Links checkout to a college academic intake. */
+    academicProjectId: z.string().trim().min(1).max(40).optional(),
     checkoutKey: z.string().trim().min(8).max(80).optional(),
   })
   .superRefine((data, ctx) => {
-    const hasEnrollment = Boolean(data.enrollmentId || data.checkoutKey);
-    if (hasEnrollment && (!data.enrollmentId || !data.checkoutKey)) {
+    const hasEnrollment = Boolean(data.enrollmentId);
+    const hasAcademic = Boolean(data.academicProjectId);
+
+    if (hasEnrollment && hasAcademic) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['enrollmentId'],
-        message: 'Enrollment id and checkout key are both required.',
+        path: ['academicProjectId'],
+        message: 'Provide either an enrollment or an academic project, not both.',
       });
     }
 
-    if (!hasEnrollment && !data.customer) {
+    if (hasEnrollment && !data.checkoutKey) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['checkoutKey'],
+        message: 'Checkout key is required with enrollment id.',
+      });
+    }
+
+    if (hasAcademic && !data.checkoutKey) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['checkoutKey'],
+        message: 'Checkout key is required with academic project id.',
+      });
+    }
+
+    if (data.checkoutKey && !hasEnrollment && !hasAcademic) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['enrollmentId'],
+        message: 'Enrollment id or academic project id is required with checkout key.',
+      });
+    }
+
+    if (!hasEnrollment && !hasAcademic && !data.customer) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['customer'],
@@ -67,6 +95,10 @@ export const createOrderSchema = z
           message: 'Project details are missing. Please reopen the project and try again.',
         });
       }
+      return;
+    }
+
+    if (data.purpose === 'college-advance' || hasAcademic) {
       return;
     }
 

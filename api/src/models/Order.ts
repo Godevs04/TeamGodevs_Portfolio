@@ -10,6 +10,12 @@ const orderSchema = new Schema(
     razorpayPaymentId: { type: String, default: null, sparse: true, unique: true },
     razorpaySignature: { type: String, default: null },
     enrollmentId: { type: Schema.Types.ObjectId, ref: 'Enrollment', default: null, index: true },
+    academicProjectId: {
+      type: Schema.Types.ObjectId,
+      ref: 'AcademicProject',
+      default: null,
+      index: true,
+    },
     /** Set once invoice PDF has been generated for email/download. */
     invoicePdfGeneratedAt: { type: Date, default: null },
     /** Final charge in the smallest currency unit (paise), after any referral discount. */

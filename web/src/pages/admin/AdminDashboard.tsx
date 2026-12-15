@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Banknote,
+  BookOpen,
   CheckCircle2,
   Clock3,
   PackageCheck,
@@ -42,6 +43,10 @@ const emptyStats = (): AdminStats => ({
   conversion_rate: 0,
   revenue_mtd_paise: 0,
   revenue_all_paise: 0,
+  academic_total: 0,
+  academic_awaiting_advance: 0,
+  academic_active: 0,
+  academic_advance_paise: 0,
   recent: [],
 });
 
@@ -59,6 +64,10 @@ const normalizeStats = (raw: Partial<AdminStats> | null | undefined): AdminStats
     conversion_rate: Number(raw.conversion_rate) || 0,
     revenue_mtd_paise: Number(raw.revenue_mtd_paise) || 0,
     revenue_all_paise: Number(raw.revenue_all_paise) || 0,
+    academic_total: Number(raw.academic_total) || 0,
+    academic_awaiting_advance: Number(raw.academic_awaiting_advance) || 0,
+    academic_active: Number(raw.academic_active) || 0,
+    academic_advance_paise: Number(raw.academic_advance_paise) || 0,
     recent: Array.isArray(raw.recent) ? (raw.recent as AdminEnrollment[]) : [],
   };
 };
@@ -128,6 +137,13 @@ const AdminDashboard = () => {
         tone: 'from-emerald-500/20 to-transparent',
       },
       {
+        label: 'Academic projects',
+        value: String(s.academic_total ?? 0),
+        hint: `${s.academic_awaiting_advance ?? 0} awaiting advance · ${s.academic_active ?? 0} active`,
+        icon: BookOpen,
+        tone: 'from-teal-500/15 to-transparent',
+      },
+      {
         label: 'Conversion',
         value: `${s.conversion_rate}%`,
         hint: 'Paid ÷ total intakes',
@@ -166,6 +182,12 @@ const AdminDashboard = () => {
               Open pipeline
             </Link>
             <Link
+              to={`${ADMIN_PATH}/academic`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-900/10 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+            >
+              Academic
+            </Link>
+            <Link
               to={`${ADMIN_PATH}/students`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white shadow-md shadow-emerald-700/20 hover:bg-emerald-800"
             >
@@ -180,7 +202,7 @@ const AdminDashboard = () => {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {loading
-          ? Array.from({ length: 6 }).map((_, index) => (
+          ? Array.from({ length: 7 }).map((_, index) => (
               <AdminPanel key={index} className="h-32 animate-pulse bg-white/60 p-5">
                 <div className="h-full rounded-xl bg-emerald-50/80" />
               </AdminPanel>

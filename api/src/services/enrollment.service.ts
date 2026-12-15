@@ -223,6 +223,8 @@ export async function getAdminDashboardStats() {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
+  const { AcademicProject } = await import('../models/AcademicProject.js');
+
   const [
     total,
     awaiting,
@@ -234,6 +236,10 @@ export async function getAdminDashboardStats() {
     revenueAllAgg,
     todayCount,
     recent,
+    academicTotal,
+    academicAwaitingAdvance,
+    academicActive,
+    academicAdvancesPaise,
   ] = await Promise.all([
     Enrollment.countDocuments(),
     Enrollment.countDocuments({ status: 'awaiting_payment' }),
@@ -251,10 +257,29 @@ export async function getAdminDashboardStats() {
     ]),
     Enrollment.countDocuments({ createdAt: { $gte: startOfToday } }),
     Enrollment.find().sort({ createdAt: -1 }).limit(8).lean(),
+    AcademicProject.countDocuments(),
+    AcademicProject.countDocuments({ status: 'awaiting_advance' }),
+    AcademicProject.countDocuments({
+      status: { $in: ['new', 'topic_locked', 'in_progress', 'first_review', 'second_review', 'viva'] },
+    }),
+    AcademicProject.aggregate<{ total: number }>([
+      { $match: { advancePaidAt: { $ne: null } } },
+      {
+        $group: {
+          _id: null,
+          total: {
+            $sum: {
+              $multiply: [{ $ifNull: ['$payment.amountReceivedInr', 0] }, 100],
+            },
+          },
+        },
+      },
+    ]),
   ]);
 
   const converted = paid + inDelivery + delivered;
   const conversionRate = total > 0 ? Math.round((converted / total) * 1000) / 10 : 0;
+  const academicAdvancePaise = academicAdvancesPaise[0]?.total ?? 0;
 
   return {
     total_students: total,
@@ -266,7 +291,11 @@ export async function getAdminDashboardStats() {
     today_intakes: todayCount,
     conversion_rate: conversionRate,
     revenue_mtd_paise: revenueMtdAgg[0]?.total ?? 0,
-    revenue_all_paise: revenueAllAgg[0]?.total ?? 0,
+    revenue_all_paise: (revenueAllAgg[0]?.total ?? 0) + academicAdvancePaise,
+    academic_total: academicTotal,
+    academic_awaiting_advance: academicAwaitingAdvance,
+    academic_active: academicActive,
+    academic_advance_paise: academicAdvancePaise,
     recent: recent.map((doc) => ({
       ...publicEnrollment(doc as EnrollmentDoc),
       internal_notes: doc.internalNotes ?? null,

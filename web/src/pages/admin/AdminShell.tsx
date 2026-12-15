@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BookOpen,
   Columns3,
   CreditCard,
   GraduationCap,
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { to: ADMIN_PATH, label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: `${ADMIN_PATH}/students`, label: 'Students', icon: Users, end: false },
+  { to: `${ADMIN_PATH}/academic`, label: 'Academic', icon: BookOpen, end: false },
   { to: `${ADMIN_PATH}/pipeline`, label: 'Pipeline', icon: Columns3, end: false },
   { to: `${ADMIN_PATH}/payments`, label: 'Payments', icon: CreditCard, end: false },
   { to: `${ADMIN_PATH}/offers`, label: 'Offers', icon: Percent, end: false },

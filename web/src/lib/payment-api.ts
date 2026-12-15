@@ -1,7 +1,7 @@
 import { apiRequest } from '@/lib/api';
 import type { RazorpayFailureResponse, RazorpaySuccessResponse } from '@/lib/razorpay';
 
-export type PaymentPurpose = 'student-project' | 'custom';
+export type PaymentPurpose = 'student-project' | 'college-advance' | 'custom';
 
 export type PaymentCustomer = {
   name: string;
@@ -20,6 +20,7 @@ export type CreateOrderRequest = {
   notes?: string;
   referralCode?: string;
   enrollmentId?: string;
+  academicProjectId?: string;
   checkoutKey?: string;
 };
 
@@ -34,6 +35,7 @@ export type CreateOrderResponse = {
   discount: number;
   referral_code: string | null;
   enrollment_id: string | null;
+  academic_project_id?: string | null;
   reused: boolean;
 };
 

@@ -82,6 +82,10 @@ export type AdminStats = {
   conversion_rate: number;
   revenue_mtd_paise: number;
   revenue_all_paise: number;
+  academic_total?: number;
+  academic_awaiting_advance?: number;
+  academic_active?: number;
+  academic_advance_paise?: number;
   recent: AdminEnrollment[];
 };
 
@@ -187,4 +191,136 @@ export const updateAdminReferral = (code: string, payload: PatchAdminReferral) =
 export const deleteAdminReferral = (code: string) =>
   adminRequest<{ ok: true }>(`/api/admin/referrals/${encodeURIComponent(code)}`, {
     method: 'DELETE',
+  });
+
+export type AdminAcademicProject = {
+  id: string;
+  status: string;
+  student: {
+    name: string;
+    phone: string;
+    email: string;
+    register_number: string;
+    college: string;
+    course: string | null;
+    year_or_semester: string | null;
+  };
+  project: {
+    title: string;
+    guide_name: string;
+    tech_stack: string | null;
+    topic_finalized: boolean;
+    tech_finalized: boolean;
+    guide_authorized: boolean;
+  };
+  milestones: {
+    first_review_at: string | null;
+    second_review_at: string | null;
+    viva_at: string | null;
+  };
+  notes: string | null;
+  has_abstract: boolean;
+  created_at: string | null;
+  internal_notes: string | null;
+  payment: {
+    amount_agreed_inr: number | null;
+    advance_agreed_inr: number | null;
+    amount_received_inr: number;
+    balance_inr: number | null;
+    advance_paise: number;
+    advance_paid: boolean;
+    payment_status: 'unpaid' | 'partial' | 'paid';
+    payment_notes: string | null;
+  };
+  abstract_filename: string | null;
+  next_milestone_at: string | null;
+  next_milestone_label: string | null;
+  updated_at: string | null;
+  enrollment_id: string | null;
+  order_id: string | null;
+  razorpay_order_id: string | null;
+  receipt: string | null;
+  advance_paid_at: string | null;
+  checkout_key: string | null;
+};
+
+export type UpdateAdminAcademicProject = {
+  status?: string;
+  internalNotes?: string | null;
+  notes?: string | null;
+  projectTitle?: string;
+  guideName?: string;
+  techStack?: string | null;
+  topicFinalized?: boolean;
+  techFinalized?: boolean;
+  guideAuthorized?: boolean;
+  firstReviewAt?: string | null;
+  secondReviewAt?: string | null;
+  vivaAt?: string | null;
+  amountAgreedInr?: number | null;
+  advanceAgreedInr?: number | null;
+  amountReceivedInr?: number;
+  paymentNotes?: string | null;
+  studentName?: string;
+  phone?: string;
+  email?: string;
+  registerNumber?: string;
+  college?: string;
+  course?: string | null;
+  yearOrSemester?: string | null;
+};
+
+export const fetchAdminAcademicProjects = (
+  params: {
+    q?: string;
+    status?: string;
+    payment?: string;
+    upcomingDays?: number;
+  } = {}
+) => {
+  const search = new URLSearchParams();
+  if (params.q) search.set('q', params.q);
+  if (params.status) search.set('status', params.status);
+  if (params.payment) search.set('payment', params.payment);
+  if (params.upcomingDays != null) search.set('upcomingDays', String(params.upcomingDays));
+  const qs = search.toString();
+  return adminRequest<{
+    ok: true;
+    total: number;
+    items: AdminAcademicProject[];
+    upcoming: AdminAcademicProject[];
+  }>(`/api/admin/academic-projects${qs ? `?${qs}` : ''}`);
+};
+
+export const fetchAdminAcademicProject = (id: string) =>
+  adminRequest<{ ok: true; project: AdminAcademicProject }>(
+    `/api/admin/academic-projects/${encodeURIComponent(id)}`
+  );
+
+export const updateAdminAcademicProject = (id: string, payload: UpdateAdminAcademicProject) =>
+  adminRequest<{ ok: true; project: AdminAcademicProject }>(
+    `/api/admin/academic-projects/${encodeURIComponent(id)}`,
+    { method: 'PATCH', json: payload }
+  );
+
+export const exportAdminAcademicProjectsCsv = (
+  params: { q?: string; status?: string; payment?: string } = {}
+) => {
+  const search = new URLSearchParams();
+  if (params.q) search.set('q', params.q);
+  if (params.status) search.set('status', params.status);
+  if (params.payment) search.set('payment', params.payment);
+  const qs = search.toString();
+  return adminRequest<string>(`/api/admin/academic-projects/export.csv${qs ? `?${qs}` : ''}`);
+};
+
+export const downloadAdminAcademicAbstract = (id: string) =>
+  adminRequest<Blob>(`/api/admin/academic-projects/${encodeURIComponent(id)}/abstract`);
+
+export const downloadAdminAcademicInvoice = (id: string) =>
+  adminRequest<Blob>(`/api/admin/academic-projects/${encodeURIComponent(id)}/invoice.pdf`);
+
+export const resendAdminAcademicInvoice = (id: string) =>
+  adminRequest<{ ok: true }>(`/api/admin/academic-projects/${encodeURIComponent(id)}/resend-invoice`, {
+    method: 'POST',
   });

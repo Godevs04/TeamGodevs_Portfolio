@@ -11,7 +11,9 @@ import {
   findStudentProject,
   type PaymentPurpose,
 } from '../constants/catalog.js';
+import { COLLEGE_ADVANCE_INR } from '../constants/college-pricing.js';
 import type { AppliedReferral } from '../constants/referrals.js';
+import { AcademicProject } from '../models/AcademicProject.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Order, type OrderDoc } from '../models/Order.js';
 import {
@@ -29,6 +31,10 @@ import type {
   ValidateReferralInput,
   VerifyPaymentInput,
 } from '../validators/payment.schema.js';
+import {
+  requireAcademicProjectForPayment,
+  syncAcademicAdvancePaid,
+} from './academic-project.service.js';
 import { requireEnrollmentForPayment } from './enrollment.service.js';
 import { sendEmails } from './email.service.js';
 import { buildInvoicePdf, invoiceFilename } from './invoice-pdf.service.js';
@@ -50,6 +56,7 @@ export type CreateOrderResult = {
   discount: number;
   referral_code: string | null;
   enrollment_id: string | null;
+  academic_project_id: string | null;
   reused: boolean;
 };
 
@@ -82,6 +89,16 @@ function resolveItem(input: CreateOrderInput, projectId?: string | null): Resolv
       name: project.title,
       code: project.code,
       tier: project.tier,
+    };
+  }
+
+  if (input.purpose === 'college-advance') {
+    return {
+      amount: input.amount ?? 0,
+      id: input.item?.id ?? null,
+      name: input.item?.name ?? PAYMENT_PURPOSE_LABELS['college-advance'],
+      code: input.item?.code ?? 'ADVANCE',
+      tier: null,
     };
   }
 
@@ -195,7 +212,11 @@ export async function validateReferral(input: ValidateReferralInput) {
   };
 }
 
-async function findReusableOrder(enrollmentId: string, amount: number, referralCode: string | null) {
+async function findReusableEnrollmentOrder(
+  enrollmentId: string,
+  amount: number,
+  referralCode: string | null
+) {
   const cutoff = new Date(Date.now() - env.orderReuseTtlMinutes * 60 * 1000);
   return Order.findOne({
     enrollmentId,
@@ -206,13 +227,29 @@ async function findReusableOrder(enrollmentId: string, amount: number, referralC
   }).sort({ createdAt: -1 });
 }
 
+async function findReusableAcademicOrder(
+  academicProjectId: string,
+  amount: number,
+  referralCode: string | null
+) {
+  const cutoff = new Date(Date.now() - env.orderReuseTtlMinutes * 60 * 1000);
+  return Order.findOne({
+    academicProjectId,
+    status: { $in: ['created', 'failed'] },
+    amount,
+    referralCode: referralCode,
+    createdAt: { $gte: cutoff },
+  }).sort({ createdAt: -1 });
+}
+
 export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): Promise<CreateOrderResult> {
   let enrollmentId: string | null = null;
+  let academicProjectId: string | null = null;
   let customer: ResolvedCustomer;
   let projectId: string | null = input.item?.id ?? null;
   let notes = input.notes ?? null;
-
   let purpose = input.purpose;
+  let pricedInput: CreateOrderInput = input;
 
   if (input.enrollmentId && input.checkoutKey) {
     const enrollment = await requireEnrollmentForPayment(input.enrollmentId, input.checkoutKey);
@@ -231,14 +268,48 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         .join('\n\n'),
     };
     notes = customer.notes ?? null;
+  } else if (input.academicProjectId && input.checkoutKey) {
+    const academic = await requireAcademicProjectForPayment(input.academicProjectId, input.checkoutKey);
+    const student = academic.student!;
+    const project = academic.project!;
+    academicProjectId = String(academic._id);
+    purpose = 'college-advance';
+    const advanceInr = academic.payment?.advanceAgreedInr ?? COLLEGE_ADVANCE_INR;
+    const advancePaise = Math.round(advanceInr * 100);
+    customer = {
+      name: student.name,
+      email: student.email,
+      phone: student.phone,
+      college: [student.college, student.course, student.yearOrSemester].filter(Boolean).join(' · '),
+      notes: academic.notes ?? null,
+    };
+    notes = [
+      `College advance for: ${project.title}`,
+      academic.notes ? `Notes: ${academic.notes}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    pricedInput = {
+      ...input,
+      purpose: 'college-advance',
+      amount: advancePaise,
+      item: {
+        id: String(academic._id),
+        name: `Advance — ${project.title}`.slice(0, 200),
+        code: 'ADVANCE',
+      },
+    };
   } else if (input.customer) {
     customer = input.customer;
   } else {
     throw new HttpError(400, 'Customer details are required.');
   }
 
-  const item = resolveItem({ ...input, purpose }, projectId);
-  const { amount, discount, referral } = await applyReferral(item.amount, input.referralCode);
+  const item = resolveItem({ ...pricedInput, purpose }, projectId);
+  const { amount, discount, referral } = await applyReferral(
+    item.amount,
+    purpose === 'college-advance' ? undefined : input.referralCode
+  );
 
   if (item.amount < MIN_ORDER_AMOUNT_PAISE) {
     throw new HttpError(400, 'Minimum payment amount is ₹1 (100 paise).');
@@ -251,7 +322,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
   }
 
   if (enrollmentId && isDatabaseReady()) {
-    const reusable = await findReusableOrder(enrollmentId, amount, referral?.code ?? null);
+    const reusable = await findReusableEnrollmentOrder(enrollmentId, amount, referral?.code ?? null);
     if (reusable) {
       await Enrollment.updateOne(
         { _id: enrollmentId },
@@ -275,6 +346,36 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         discount: reusable.discountPaise ?? 0,
         referral_code: reusable.referralCode ?? null,
         enrollment_id: enrollmentId,
+        academic_project_id: null,
+        reused: true,
+      };
+    }
+  }
+
+  if (academicProjectId && isDatabaseReady()) {
+    const reusable = await findReusableAcademicOrder(academicProjectId, amount, null);
+    if (reusable) {
+      await AcademicProject.updateOne(
+        { _id: academicProjectId },
+        {
+          $set: {
+            orderId: reusable._id,
+            razorpayOrderId: reusable.razorpayOrderId,
+            receipt: reusable.receipt,
+          },
+        }
+      );
+      return {
+        order_id: reusable.razorpayOrderId,
+        amount: reusable.amount,
+        currency: reusable.currency,
+        receipt: reusable.receipt,
+        key_id: env.razorpayKeyId as string,
+        subtotal: reusable.subtotal ?? reusable.amount,
+        discount: reusable.discountPaise ?? 0,
+        referral_code: reusable.referralCode ?? null,
+        enrollment_id: null,
+        academic_project_id: academicProjectId,
         reused: true,
       };
     }
@@ -304,6 +405,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         referral_code: note(referral?.code),
         discount_paise: note(String(discount)),
         enrollment_id: note(enrollmentId),
+        academic_project_id: note(academicProjectId),
       },
     });
   } catch (error) {
@@ -316,6 +418,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
       const order = await Order.create({
         razorpayOrderId: razorpayOrder.id,
         enrollmentId,
+        academicProjectId,
         amount,
         subtotal: item.amount,
         discountPaise: discount,
@@ -349,6 +452,19 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
           }
         );
       }
+
+      if (academicProjectId) {
+        await AcademicProject.updateOne(
+          { _id: academicProjectId },
+          {
+            $set: {
+              orderId: order._id,
+              razorpayOrderId: razorpayOrder.id,
+              receipt,
+            },
+          }
+        );
+      }
     } catch (error) {
       console.error(`Failed to save order ${razorpayOrder.id}:`, error);
     }
@@ -366,6 +482,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     discount,
     referral_code: referral?.code ?? null,
     enrollment_id: enrollmentId,
+    academic_project_id: academicProjectId,
     reused: false,
   };
 }
@@ -526,6 +643,16 @@ async function markOrderPaid(params: {
   }
 
   await syncEnrollmentPaid(updated);
+  if (updated.academicProjectId) {
+    await syncAcademicAdvancePaid({
+      academicProjectId: String(updated.academicProjectId),
+      orderMongoId: updated._id,
+      razorpayOrderId: updated.razorpayOrderId,
+      receipt: updated.receipt,
+      amountPaise: updated.amount,
+      paidAt: updated.paidAt ?? new Date(),
+    });
+  }
 
   void sendPaymentEmails(params.orderId).catch((error) =>
     console.error(`Payment email error for order ${params.orderId}:`, error)

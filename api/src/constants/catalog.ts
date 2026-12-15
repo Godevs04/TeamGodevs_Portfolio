@@ -23,11 +23,12 @@ export function findStudentProject(id: string): StudentProjectEntry | null {
   return Object.hasOwn(STUDENT_PROJECTS, id) ? STUDENT_PROJECTS[id] : null;
 }
 
-export const PAYMENT_PURPOSES = ['student-project', 'custom'] as const;
+export const PAYMENT_PURPOSES = ['student-project', 'college-advance', 'custom'] as const;
 export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
 
 export const PAYMENT_PURPOSE_LABELS: Record<PaymentPurpose, string> = {
   'student-project': 'Student / college project',
+  'college-advance': 'College project advance',
   custom: 'Custom payment',
 };
 

@@ -9,6 +9,7 @@ import RouterBridge from "@/components/layout/RouterBridge";
 import {
   ADMIN_PATH,
   ENROLL_PATH,
+  COLLEGE_INTAKE_PATH,
   IS_COLLEGE_PROJECT,
   PAYMENT_PATH,
   STUDENT_PROJECTS_PATH,
@@ -17,6 +18,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 
 const StudentProjects = lazy(() => import("./pages/StudentProjects"));
+const CollegeIntake = lazy(() => import("./pages/CollegeIntake"));
 const Payment = lazy(() => import("./pages/Payment"));
 const Enroll = lazy(() => import("./pages/Enroll"));
 const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
@@ -26,6 +28,7 @@ const AdminStudents = lazy(() => import("./pages/admin/AdminStudents"));
 const AdminPipeline = lazy(() => import("./pages/admin/AdminPipeline"));
 const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
 const AdminOffers = lazy(() => import("./pages/admin/AdminOffers"));
+const AdminAcademicProjects = lazy(() => import("./pages/admin/AdminAcademicProjects"));
 
 const queryClient = new QueryClient();
 
@@ -54,6 +57,14 @@ const App = () => (
                     element={
                       <Suspense fallback={<div className="min-h-screen bg-background" />}>
                         <Enroll />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path={COLLEGE_INTAKE_PATH}
+                    element={
+                      <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                        <CollegeIntake />
                       </Suspense>
                     }
                   />
@@ -96,6 +107,14 @@ const App = () => (
                   element={
                     <Suspense fallback={null}>
                       <AdminStudents />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="academic"
+                  element={
+                    <Suspense fallback={null}>
+                      <AdminAcademicProjects />
                     </Suspense>
                   }
                 />

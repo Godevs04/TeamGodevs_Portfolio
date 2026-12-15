@@ -40,6 +40,14 @@ export function buildOpenApiDocument(serverUrl: string) {
         '3. Razorpay Checkout → `POST /api/verify-payment` (returns `invoice_token`).',
         '4. Download PDF via `GET /api/orders/{orderId}/invoice.pdf?token=…` (also emailed as attachment).',
         '',
+        '## College academic intake + advance',
+        '1. `POST /api/academic-projects` (multipart, optional PDF ≤5MB) creates a row with status `awaiting_advance`, default package ₹2,500 / advance ₹1,000, and returns `checkout_key`.',
+        '2. Frontend opens `/payment?academic={id}&key={checkout_key}`.',
+        '3. `GET /api/academic-projects/{id}?key=` loads checkout details.',
+        '4. `POST /api/create-order` with `academicProjectId` + `checkoutKey` (purpose forced to `college-advance`; amount from project `advanceAgreedInr`).',
+        '5. Razorpay → `POST /api/verify-payment` marks advance paid, status → `new`, emails + invoice PDF.',
+        '6. Admin CRM: `/api/admin/academic-projects` (list/patch/CSV/abstract/invoice).',
+        '',
         '## Admin',
         '`POST /api/admin/login` sets an httpOnly session cookie. Protects `/api/admin/*` student CRM routes.',
         '',
@@ -53,6 +61,11 @@ export function buildOpenApiDocument(serverUrl: string) {
       { name: 'Contact', description: 'Website contact / project inquiry form.' },
       { name: 'Geo', description: 'Visitor country detection for regional pricing.' },
       { name: 'Enrollments', description: 'Student intake before checkout.' },
+      {
+        name: 'Academic',
+        description:
+          'College project intake, ₹1,000 advance checkout (`college-advance`), and admin tracker (independent of catalog enrollments).',
+      },
       { name: 'Payments', description: 'Razorpay Standard Checkout — order creation, verification and invoices.' },
       { name: 'Admin', description: 'Password-protected studio console APIs (cookie session).' },
       { name: 'Webhooks', description: 'Server-to-server callbacks from Razorpay.' },
@@ -206,7 +219,8 @@ export function buildOpenApiDocument(serverUrl: string) {
           description: [
             'Creates a Razorpay order and stores it with status `created`.',
             '',
-            `- **student-project** — priced on the server from the project id (${tierPricing}). Any amount, tier or name sent by the client is ignored.`,
+            `- **student-project** — priced on the server from the project id (${tierPricing}). Pass \`enrollmentId\` + \`checkoutKey\` after intake. Client amount is ignored.`,
+            `- **college-advance** — priced on the server from the academic project's \`advanceAgreedInr\` (default ₹1,000). Pass \`academicProjectId\` + \`checkoutKey\`. Client amount is ignored.`,
             `- **custom** — \`amount\` in paise, minimum ${MIN_ORDER_AMOUNT_PAISE} (₹1), maximum ₹${env.paymentMaxAmountInr.toLocaleString('en-IN')}.`,
           ].join('\n'),
           requestBody: {
@@ -222,6 +236,14 @@ export function buildOpenApiDocument(serverUrl: string) {
                       item: { id: 'crop-recommendation-system', name: 'Crop Recommendation System' },
                       customer: { name: 'Gowtham', email: 'gowtham@example.com', phone: '+91 98765 43210', college: 'KASC, B.Sc CS, 3rd year' },
                       notes: 'Review on 20 Nov',
+                    },
+                  },
+                  collegeAdvance: {
+                    summary: 'College intake advance (server-priced)',
+                    value: {
+                      purpose: 'college-advance',
+                      academicProjectId: '665f1a2b3c4d5e6f7a8b9c0d',
+                      checkoutKey: 'acd_xxxxxxxxxxxxxxxxxxxxxxxxxx',
                     },
                   },
                   custom: {
@@ -467,6 +489,164 @@ export function buildOpenApiDocument(serverUrl: string) {
           },
         },
       },
+      '/api/academic-projects': {
+        post: {
+          tags: ['Academic'],
+          operationId: 'createAcademicProject',
+          summary: 'College intake submission',
+          description: [
+            'Multipart form (`abstract` optional PDF ≤5MB) plus student/project fields.',
+            'Creates status `awaiting_advance` with default package ₹2,500 / advance ₹1,000.',
+            'Response includes `project.id` and `project.checkout_key` for `/payment?academic=&key=`.',
+            'Rate-limited; honeypot fields mirrored from contact.',
+          ].join(' '),
+          responses: {
+            '201': {
+              description: 'Created — redirect student to advance checkout',
+              content: json(ref('OkResponse'), {
+                ok: true,
+                project: {
+                  id: '665f1a2b3c4d5e6f7a8b9c0d',
+                  checkout_key: 'acd_xxxxxxxxxxxxxxxxxxxxxxxxxx',
+                  status: 'awaiting_advance',
+                  payment: { amount_agreed_inr: 2500, advance_agreed_inr: 1000, advance_paise: 100000, advance_paid: false },
+                },
+              }),
+            },
+            '400': { description: 'Validation / upload error', content: json(ref('ErrorResponse')) },
+            '429': response('RateLimited'),
+          },
+        },
+      },
+      '/api/academic-projects/{id}': {
+        get: {
+          tags: ['Academic'],
+          operationId: 'getAcademicProjectCheckout',
+          summary: 'Load college intake for advance checkout',
+          description: 'Requires matching `key` (checkout key). Used by the payment page before Razorpay.',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            {
+              name: 'key',
+              in: 'query',
+              required: true,
+              schema: { type: 'string' },
+              description: 'Checkout key from intake create response.',
+            },
+          ],
+          responses: {
+            '200': { description: 'Project checkout payload', content: json(ref('OkResponse')) },
+            '400': { description: 'Missing key', content: json(ref('ErrorResponse')) },
+            '404': { description: 'Not found / bad key', content: json(ref('ErrorResponse')) },
+            '429': response('RateLimited'),
+          },
+        },
+      },
+      '/api/admin/academic-projects': {
+        get: {
+          tags: ['Admin', 'Academic'],
+          operationId: 'adminListAcademicProjects',
+          summary: 'List academic projects',
+          parameters: [
+            { name: 'q', in: 'query', schema: { type: 'string' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+            { name: 'payment', in: 'query', schema: { type: 'string', enum: ['all', 'unpaid', 'partial', 'paid'] } },
+            { name: 'upcomingDays', in: 'query', schema: { type: 'integer', default: 14 } },
+          ],
+          responses: {
+            '200': { description: 'Items + upcoming strip', content: json(ref('OkResponse')) },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/academic-projects/export.csv': {
+        get: {
+          tags: ['Admin', 'Academic'],
+          operationId: 'adminExportAcademicProjects',
+          summary: 'Export academic projects CSV',
+          responses: {
+            '200': { description: 'CSV attachment' },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/academic-projects/{id}': {
+        get: {
+          tags: ['Admin', 'Academic'],
+          operationId: 'adminGetAcademicProject',
+          summary: 'Get academic project',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Project', content: json(ref('OkResponse')) },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+            '404': { description: 'Not found', content: json(ref('ErrorResponse')) },
+          },
+        },
+        patch: {
+          tags: ['Admin', 'Academic'],
+          operationId: 'adminUpdateAcademicProject',
+          summary: 'Update academic project',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Updated project', content: json(ref('OkResponse')) },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+            '404': { description: 'Not found', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/academic-projects/{id}/abstract': {
+        get: {
+          tags: ['Admin', 'Academic'],
+          operationId: 'adminDownloadAcademicAbstract',
+          summary: 'Download abstract PDF',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'PDF bytes' },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+            '404': { description: 'No abstract', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
+      '/api/admin/academic-projects/{id}/resend-invoice': {
+        post: {
+          tags: ['Admin'],
+          summary: 'Resend academic advance invoice email',
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Invoice email queued',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { ok: { type: 'boolean' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/admin/academic-projects/{id}/invoice.pdf': {
+        get: {
+          tags: ['Admin', 'Academic'],
+          operationId: 'adminDownloadAcademicInvoice',
+          summary: 'Download advance invoice PDF',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'PDF bytes' },
+            '401': { description: 'Sign in required', content: json(ref('ErrorResponse')) },
+            '404': { description: 'No paid advance invoice', content: json(ref('ErrorResponse')) },
+          },
+        },
+      },
       '/api/webhooks/razorpay': {
         post: {
           tags: ['Webhooks'],
@@ -620,14 +800,14 @@ export function buildOpenApiDocument(serverUrl: string) {
         },
         CreateOrderRequest: {
           type: 'object',
-          required: ['customer'],
           properties: {
             purpose: { type: 'string', enum: [...PAYMENT_PURPOSES], default: 'custom' },
             amount: {
               type: 'integer',
               minimum: MIN_ORDER_AMOUNT_PAISE,
               maximum: env.paymentMaxAmountInr * 100,
-              description: 'Paise. Required for `custom`; ignored for `student-project`.',
+              description:
+                'Paise. Required for `custom`; ignored for `student-project` and `college-advance` (server-priced).',
             },
             currency: { type: 'string', enum: [...SUPPORTED_CURRENCIES], default: 'INR' },
             receipt: { type: 'string', maxLength: 40, description: 'Optional; generated when omitted.' },
@@ -637,7 +817,21 @@ export function buildOpenApiDocument(serverUrl: string) {
             referralCode: {
               type: 'string',
               maxLength: 40,
-              description: 'Optional GoDevs referral code. Discount is computed on the server.',
+              description: 'Optional GoDevs referral code. Not applied to `college-advance`.',
+            },
+            enrollmentId: {
+              type: 'string',
+              description: 'Catalog enrollment id — use with `checkoutKey` for student-project checkout.',
+            },
+            academicProjectId: {
+              type: 'string',
+              description: 'College intake id — use with `checkoutKey` for college-advance checkout.',
+            },
+            checkoutKey: {
+              type: 'string',
+              minLength: 8,
+              maxLength: 80,
+              description: 'Checkout key from enrollment or academic intake create response.',
             },
           },
         },
@@ -654,6 +848,9 @@ export function buildOpenApiDocument(serverUrl: string) {
             subtotal: { type: 'integer', description: 'Paise before discount' },
             discount: { type: 'integer', description: 'Paise discounted' },
             referral_code: { type: ['string', 'null'] },
+            enrollment_id: { type: ['string', 'null'] },
+            academic_project_id: { type: ['string', 'null'] },
+            reused: { type: 'boolean', description: 'True when an unpaid order within TTL was reused.' },
           },
         },
         VerifyPaymentRequest: {

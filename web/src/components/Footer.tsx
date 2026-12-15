@@ -23,7 +23,7 @@ import {
 } from '@/components/contact/constants';
 import { captureEvent } from '@/lib/captureEvent';
 import { useNavigate } from 'react-router-dom';
-import { IS_COLLEGE_PROJECT, STUDENT_PROJECTS_PATH } from '@/lib/features';
+import { COLLEGE_INTAKE_PATH, IS_COLLEGE_PROJECT, STUDENT_PROJECTS_PATH } from '@/lib/features';
 
 const exploreLinks: { name: string; href: string; to?: string }[] = [
   { name: 'Home', href: 'home' },
@@ -31,7 +31,10 @@ const exploreLinks: { name: string; href: string; to?: string }[] = [
   { name: 'Process', href: 'process' },
   { name: 'Selected work', href: 'projects' },
   ...(IS_COLLEGE_PROJECT
-    ? [{ name: 'Student projects', href: 'student-projects', to: STUDENT_PROJECTS_PATH }]
+    ? [
+        { name: 'Student projects', href: 'student-projects', to: STUDENT_PROJECTS_PATH },
+        { name: 'College intake', href: 'college-intake', to: COLLEGE_INTAKE_PATH },
+      ]
     : []),
   { name: 'Client reviews', href: 'testimonials' },
   { name: 'Contact', href: 'contact' },

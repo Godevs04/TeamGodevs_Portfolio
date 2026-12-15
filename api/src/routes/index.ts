@@ -15,6 +15,18 @@ import {
   adminUpdateEnrollmentHandler,
   adminUpdateReferralHandler,
 } from '../controllers/admin.controller.js';
+import {
+  academicAbstractUpload,
+  adminDownloadAcademicAbstractHandler,
+  adminDownloadAcademicInvoiceHandler,
+  adminExportAcademicProjectsHandler,
+  adminGetAcademicProjectHandler,
+  adminListAcademicProjectsHandler,
+  adminResendAcademicInvoiceHandler,
+  adminUpdateAcademicProjectHandler,
+  createAcademicProjectHandler,
+  getAcademicProjectCheckoutHandler,
+} from '../controllers/academic-project.controller.js';
 import { submitContact } from '../controllers/contact.controller.js';
 import {
   createEnrollmentHandler,
@@ -34,6 +46,8 @@ import {
 } from '../controllers/payment.controller.js';
 import { requireAdmin } from '../middleware/require-admin.js';
 import { contactLimiter, paymentLimiter } from '../middleware/rate-limiters.js';
+import { HttpError } from '../utils/http-error.js';
+import type { NextFunction, Request, Response } from 'express';
 
 export const apiRouter = Router();
 
@@ -41,6 +55,30 @@ apiRouter.get('/health', getHealth);
 
 apiRouter.get('/geo', getGeo);
 apiRouter.post('/contact', contactLimiter, submitContact);
+
+apiRouter.post(
+  '/academic-projects',
+  contactLimiter,
+  (req: Request, res: Response, next: NextFunction) => {
+    academicAbstractUpload(req, res, (error: unknown) => {
+      if (!error) {
+        next();
+        return;
+      }
+      if (error instanceof HttpError) {
+        next(error);
+        return;
+      }
+      const message =
+        typeof error === 'object' && error && 'code' in error && (error as { code?: string }).code === 'LIMIT_FILE_SIZE'
+          ? 'Abstract PDF must be 5 MB or smaller.'
+          : 'Could not process the uploaded file.';
+      next(new HttpError(400, message));
+    });
+  },
+  createAcademicProjectHandler
+);
+apiRouter.get('/academic-projects/:id', paymentLimiter, getAcademicProjectCheckoutHandler);
 
 apiRouter.get('/offers', listLaunchOffers);
 apiRouter.post('/validate-referral', paymentLimiter, validateReferralHandler);
@@ -69,3 +107,23 @@ apiRouter.get('/admin/referrals', requireAdmin, adminListReferralsHandler);
 apiRouter.post('/admin/referrals', requireAdmin, adminCreateReferralHandler);
 apiRouter.patch('/admin/referrals/:code', requireAdmin, adminUpdateReferralHandler);
 apiRouter.delete('/admin/referrals/:code', requireAdmin, adminDeleteReferralHandler);
+
+apiRouter.get('/admin/academic-projects', requireAdmin, adminListAcademicProjectsHandler);
+apiRouter.get('/admin/academic-projects/export.csv', requireAdmin, adminExportAcademicProjectsHandler);
+apiRouter.get('/admin/academic-projects/:id', requireAdmin, adminGetAcademicProjectHandler);
+apiRouter.patch('/admin/academic-projects/:id', requireAdmin, adminUpdateAcademicProjectHandler);
+apiRouter.get(
+  '/admin/academic-projects/:id/abstract',
+  requireAdmin,
+  adminDownloadAcademicAbstractHandler
+);
+apiRouter.get(
+  '/admin/academic-projects/:id/invoice.pdf',
+  requireAdmin,
+  adminDownloadAcademicInvoiceHandler
+);
+apiRouter.post(
+  '/admin/academic-projects/:id/resend-invoice',
+  requireAdmin,
+  adminResendAcademicInvoiceHandler
+);

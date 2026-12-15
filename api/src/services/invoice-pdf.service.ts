@@ -1,90 +1,401 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import type { PaymentEmailData } from '../templates/payment-emails.js';
-import { formatMinorAmount } from '../utils/pricing.js';
+import { SITE_EMAIL, SITE_URL } from '../templates/layout.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function resolveLogoPath(): string | null {
+  const candidates = [
+    path.join(__dirname, '../assets/logo.png'),
+    path.join(__dirname, '../../src/assets/logo.png'),
+    path.join(process.cwd(), 'src/assets/logo.png'),
+    path.join(process.cwd(), 'dist/assets/logo.png'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** Helvetica has no ₹ glyph — use ASCII-safe INR formatting for PDFKit. */
+function moneyInr(paise: number): string {
+  const rupees = paise / 100;
+  const formatted = new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: Number.isInteger(rupees) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(rupees);
+  return `Rs. ${formatted}`;
+}
 
 function money(paise: number, currency: string): string {
-  return formatMinorAmount(paise, currency);
+  if (currency.toUpperCase() === 'INR') return moneyInr(paise);
+  const amount = paise / 100;
+  return `${currency} ${new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount)}`;
+}
+
+function truncateId(value: string, max = 28): string {
+  if (value.length <= max) return value;
+  return `${value.slice(0, max - 1)}…`;
 }
 
 export async function buildInvoicePdf(data: PaymentEmailData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48 });
+    const doc = new PDFDocument({ size: 'A4', margin: 0, info: {
+      Title: `Invoice ${data.receipt}`,
+      Author: 'TeamGoDevs',
+      Subject: 'Payment invoice',
+      Creator: 'TeamGoDevs Billing',
+    } });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const green = '#059669';
+    const pageW = 595.28;
+    const pageH = 841.89;
+    const marginX = 52;
+    const contentW = pageW - marginX * 2;
+    const colGap = 28;
+    const colW = (contentW - colGap) / 2;
+    const leftX = marginX;
+    const rightX = marginX + colW + colGap;
+
+    const green = '#16a34a';
+    const greenDark = '#15803d';
     const ink = '#111827';
     const mute = '#6b7280';
-    const line = '#e5e7eb';
+    const softMute = '#9ca3af';
+    const line = '#e8e6e1';
+    const soft = '#f3f1ec';
+    const cream = '#fafaf8';
 
-    doc.fillColor(green).font('Helvetica-Bold').fontSize(20).text('TeamGoDevs', 48, 48);
-    doc.fillColor(mute).font('Helvetica').fontSize(10).text('DIGITAL STUDIO', 48, 72);
-    doc.fillColor(ink).font('Helvetica-Bold').fontSize(18).text('INVOICE', 350, 48, { align: 'right', width: 200 });
-    doc.fillColor(mute).font('Helvetica').fontSize(10).text(`# ${data.receipt}`, 350, 72, { align: 'right', width: 200 });
+    // Accent bar (matches payment email)
+    doc.rect(0, 0, pageW, 4).fill(green);
 
-    doc.moveTo(48, 100).lineTo(547, 100).strokeColor(line).stroke();
+    // ── Header: logo + brand | invoice title ──
+    const logoPath = resolveLogoPath();
+    const logoSize = 44;
+    const headerY = 36;
+    let brandTextX = leftX;
+
+    if (logoPath) {
+      try {
+        doc.roundedRect(leftX, headerY, logoSize, logoSize, 10).fill(cream);
+        doc.image(logoPath, leftX + 2, headerY + 2, {
+          width: logoSize - 4,
+          height: logoSize - 4,
+          fit: [logoSize - 4, logoSize - 4],
+          align: 'center',
+          valign: 'center',
+        });
+        brandTextX = leftX + logoSize + 12;
+      } catch {
+        // Fall through to text-only brand if image fails
+      }
+    }
+
+    doc
+      .fillColor(ink)
+      .font('Helvetica-Bold')
+      .fontSize(16)
+      .text('TeamGoDevs', brandTextX, headerY + 4, { width: colW - (brandTextX - leftX), lineBreak: false });
+    doc
+      .fillColor(mute)
+      .font('Helvetica')
+      .fontSize(8)
+      .text('Digital product studio', brandTextX, headerY + 22, {
+        width: colW - (brandTextX - leftX),
+        lineBreak: false,
+      });
+    doc
+      .fillColor(softMute)
+      .fontSize(8)
+      .text('HSR Layout, Bengaluru · India', brandTextX, headerY + 34, {
+        width: colW - (brandTextX - leftX),
+        lineBreak: false,
+      });
+
+    doc
+      .fillColor(green)
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text('PAYMENT RECEIVED', rightX, headerY + 2, {
+        width: colW,
+        align: 'right',
+        characterSpacing: 1.4,
+        lineBreak: false,
+      });
+    doc
+      .fillColor(ink)
+      .font('Helvetica-Bold')
+      .fontSize(26)
+      .text('Invoice', rightX, headerY + 16, {
+        width: colW,
+        align: 'right',
+        lineBreak: false,
+      });
+
+    doc
+      .moveTo(marginX, 98)
+      .lineTo(pageW - marginX, 98)
+      .strokeColor(line)
+      .lineWidth(1)
+      .stroke();
 
     const paidAt = data.paidAt instanceof Date ? data.paidAt : new Date(data.paidAt);
-    doc.fillColor(mute).fontSize(9).text('BILLED TO', 48, 120);
-    doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text(data.customer.name, 48, 136);
-    doc.font('Helvetica').fontSize(10).fillColor(mute);
-    doc.text(data.customer.email, 48, 154);
-    doc.text(data.customer.phone, 48, 168);
-    if (data.customer.college) doc.text(data.customer.college, 48, 182);
+    const paidLabel = new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    }).format(paidAt);
 
-    doc.fillColor(mute).fontSize(9).text('PAYMENT', 350, 120);
-    doc.fillColor(ink).font('Helvetica').fontSize(10);
-    doc.text(`Paid ${paidAt.toLocaleString('en-IN')}`, 350, 136, { width: 200, align: 'right' });
-    doc.fillColor(mute).text(`Payment ID  ${data.paymentId}`, 350, 154, { width: 200, align: 'right' });
-    doc.text(`Order ID  ${data.orderId}`, 350, 168, { width: 200, align: 'right' });
+    // ── Two-column meta (email-style) ──
+    const metaTop = 118;
+    doc
+      .fillColor(softMute)
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .text('BILLED TO', leftX, metaTop, { characterSpacing: 1.2, lineBreak: false });
+    doc
+      .fillColor(softMute)
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .text('INVOICE DETAILS', rightX, metaTop, {
+        width: colW,
+        characterSpacing: 1.2,
+        lineBreak: false,
+      });
 
-    let y = 230;
-    doc.moveTo(48, y).lineTo(547, y).strokeColor(line).stroke();
-    y += 16;
-    doc.fillColor(mute).font('Helvetica-Bold').fontSize(9);
-    doc.text('ITEM', 48, y);
-    doc.text('AMOUNT', 450, y, { width: 97, align: 'right' });
-    y += 18;
-    doc.moveTo(48, y).lineTo(547, y).strokeColor(line).stroke();
-    y += 14;
+    const bodyTop = metaTop + 16;
 
-    doc.fillColor(ink).font('Helvetica-Bold').fontSize(11).text(data.itemName, 48, y, { width: 340 });
-    if (data.itemCode) {
-      doc.fillColor(mute).font('Helvetica').fontSize(9).text(data.itemCode, 48, y + 16);
+    doc.fillColor(ink).font('Helvetica-Bold').fontSize(13).text(data.customer.name, leftX, bodyTop, {
+      width: colW,
+    });
+    let leftY = doc.y + 6;
+    doc.fillColor(mute).font('Helvetica').fontSize(9);
+    doc.text(data.customer.email, leftX, leftY, { width: colW });
+    leftY = doc.y + 3;
+    doc.text(data.customer.phone, leftX, leftY, { width: colW });
+    leftY = doc.y + 3;
+    if (data.customer.college) {
+      doc.text(data.customer.college, leftX, leftY, { width: colW });
+      leftY = doc.y;
     }
-    const subtotal = data.subtotal ?? data.amount;
-    const discountPaise = data.discountPaise ?? 0;
-    doc.fillColor(ink).font('Helvetica').fontSize(11).text(money(subtotal, data.currency), 450, y, {
-      width: 97,
+
+    // Right: label / value rows (like email invoice details)
+    const detailRows: Array<{ label: string; value: string }> = [
+      { label: 'Invoice no.', value: data.receipt },
+      { label: 'Paid on', value: `${paidLabel} IST` },
+      { label: 'Payment ID', value: truncateId(data.paymentId) },
+      { label: 'Order ID', value: truncateId(data.orderId) },
+    ];
+
+    let rightY = bodyTop;
+    const labelW = 72;
+    for (const row of detailRows) {
+      doc
+        .fillColor(mute)
+        .font('Helvetica')
+        .fontSize(9)
+        .text(row.label, rightX, rightY, { width: labelW, lineBreak: false });
+      doc
+        .fillColor(ink)
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .text(row.value, rightX + labelW, rightY, {
+          width: colW - labelW,
+          align: 'right',
+          lineBreak: false,
+        });
+      rightY += 15;
+    }
+
+    const afterMeta = Math.max(leftY, rightY) + 30;
+
+    // ── Line items ──
+    doc
+      .moveTo(marginX, afterMeta)
+      .lineTo(pageW - marginX, afterMeta)
+      .strokeColor(line)
+      .stroke();
+
+    const amountColW = 110;
+    const amountColX = marginX + contentW - amountColW;
+    const descColW = contentW - amountColW - 8;
+
+    doc.fillColor(softMute).font('Helvetica-Bold').fontSize(8);
+    doc.text('DESCRIPTION', marginX, afterMeta + 12, {
+      width: descColW,
+      characterSpacing: 1.1,
+      lineBreak: false,
+    });
+    doc.text('AMOUNT', amountColX, afterMeta + 12, {
+      width: amountColW,
       align: 'right',
+      characterSpacing: 1.1,
+      lineBreak: false,
     });
 
-    y += 48;
-    if (discountPaise > 0) {
-      doc.fillColor(green).fontSize(10).text(`Referral ${data.referralCode ?? ''}`.trim(), 300, y);
-      doc.text(`−${money(discountPaise, data.currency)}`, 450, y, { width: 97, align: 'right' });
-      y += 20;
+    doc
+      .moveTo(marginX, afterMeta + 30)
+      .lineTo(pageW - marginX, afterMeta + 30)
+      .strokeColor(line)
+      .stroke();
+
+    let y = afterMeta + 44;
+    const subtotal = data.subtotal ?? data.amount;
+    const discountPaise = data.discountPaise ?? 0;
+    const purposeNote =
+      data.purpose === 'college-advance'
+        ? 'College project advance · Paid online via Razorpay'
+        : data.purpose === 'student-project'
+          ? 'Student project enrollment · Paid online via Razorpay'
+          : 'Custom payment · Paid online via Razorpay';
+
+    const itemTitleY = y;
+    doc.fillColor(ink).font('Helvetica-Bold').fontSize(11).text(data.itemName, marginX, itemTitleY, {
+      width: descColW,
+    });
+    const titleBottom = doc.y;
+
+    doc
+      .fillColor(ink)
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .text(money(subtotal, data.currency), amountColX, itemTitleY, {
+        width: amountColW,
+        align: 'right',
+        lineBreak: false,
+      });
+
+    y = titleBottom + 5;
+    doc.fillColor(mute).font('Helvetica').fontSize(9).text(purposeNote, marginX, y, {
+      width: descColW,
+      lineBreak: false,
+    });
+    if (data.itemCode) {
+      y += 13;
+      doc.fillColor(softMute).text(data.itemCode, marginX, y, { width: descColW, lineBreak: false });
     }
 
-    doc.moveTo(300, y).lineTo(547, y).strokeColor(line).stroke();
-    y += 14;
-    doc.fillColor(ink).font('Helvetica-Bold').fontSize(13).text('Total paid', 300, y);
-    doc.text(money(data.amount, data.currency), 450, y, { width: 97, align: 'right' });
+    y += 22;
+    doc
+      .moveTo(marginX, y)
+      .lineTo(pageW - marginX, y)
+      .strokeColor(line)
+      .stroke();
+    y += 16;
+
+    if (discountPaise > 0) {
+      doc.fillColor(greenDark).font('Helvetica').fontSize(10);
+      doc.text(
+        `Referral discount${data.referralCode ? ` (${data.referralCode})` : ''}`,
+        marginX,
+        y,
+        { width: descColW, lineBreak: false }
+      );
+      doc.text(`− ${money(discountPaise, data.currency)}`, amountColX, y, {
+        width: amountColW,
+        align: 'right',
+        lineBreak: false,
+      });
+      y += 22;
+      doc
+        .moveTo(marginX, y)
+        .lineTo(pageW - marginX, y)
+        .strokeColor(line)
+        .stroke();
+      y += 16;
+    }
+
+    // Total row — email-style, no heavy card
+    doc
+      .fillColor(ink)
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .text('TOTAL PAID', marginX, y + 4, {
+        characterSpacing: 0.8,
+        lineBreak: false,
+      });
+    doc
+      .fillColor(ink)
+      .font('Helvetica-Bold')
+      .fontSize(22)
+      .text(money(data.amount, data.currency), amountColX - 40, y, {
+        width: amountColW + 40,
+        align: 'right',
+        lineBreak: false,
+      });
+
+    y += 34;
+    const statusLabel = data.purpose === 'college-advance' ? 'ADVANCE PAID' : 'PAID IN FULL';
+    doc
+      .fillColor(green)
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text(`Status · ${statusLabel}`, marginX, y, {
+        width: contentW,
+        align: 'right',
+        lineBreak: false,
+      });
+
     y += 28;
+    doc
+      .fillColor(mute)
+      .font('Helvetica')
+      .fontSize(9)
+      .text(
+        'Our team will contact you within 24 hours on email or WhatsApp to confirm next steps. Please keep this invoice for your records.',
+        marginX,
+        y,
+        { width: contentW, align: 'left' }
+      );
 
-    doc.roundedRect(48, y, 120, 28, 6).fill(green);
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(11).text('PAID IN FULL', 60, y + 8);
+    // ── Footer ──
+    const footerY = pageH - 78;
+    doc
+      .moveTo(marginX, footerY)
+      .lineTo(pageW - marginX, footerY)
+      .strokeColor(line)
+      .stroke();
 
-    y += 56;
-    doc.fillColor(mute).font('Helvetica').fontSize(9);
-    doc.text(
-      'Thank you for choosing TeamGoDevs. Keep this invoice for your records. Questions? Write to hello@teamgodevs.in',
-      48,
-      y,
-      { width: 500 }
-    );
+    if (logoPath) {
+      try {
+        doc.image(logoPath, marginX, footerY + 14, { width: 22, height: 22 });
+      } catch {
+        // ignore
+      }
+    }
+
+    doc
+      .fillColor(ink)
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text('TeamGoDevs', marginX + 30, footerY + 14, { lineBreak: false });
+    doc
+      .fillColor(mute)
+      .font('Helvetica')
+      .fontSize(8)
+      .text('Web, mobile & growth studio · Bengaluru, India', marginX + 30, footerY + 26, {
+        lineBreak: false,
+      });
+    doc
+      .fillColor(greenDark)
+      .font('Helvetica')
+      .fontSize(8)
+      .text(`${SITE_EMAIL}  ·  ${SITE_URL.replace(/^https?:\/\//, '')}`, marginX + 30, footerY + 40, {
+        lineBreak: false,
+      });
 
     doc.end();
   });

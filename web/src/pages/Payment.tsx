@@ -38,8 +38,14 @@ import {
 import { useRazorpayCheckout } from '@/hooks/use-razorpay-checkout';
 import { ApiError, apiUrl } from '@/lib/api';
 import { captureEvent } from '@/lib/captureEvent';
+import {
+  fetchAcademicProjectCheckout,
+  type AcademicProjectCheckout,
+} from '@/lib/academic-api';
+import { COLLEGE_ADVANCE_INR, COLLEGE_BALANCE_INR, COLLEGE_PACKAGE_INR } from '@/lib/college-pricing';
 import { fetchEnrollment, type EnrollmentRecord } from '@/lib/enrollment-api';
 import {
+  COLLEGE_INTAKE_PATH,
   ENROLL_PATH,
   IS_PAYMENTS_ENABLED,
   PAYMENT_PATH,
@@ -117,6 +123,7 @@ const Payment = () => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const enrollmentId = params.get('enrollment');
+  const academicId = params.get('academic');
   const checkoutKey = params.get('key');
   const projectId = params.get('project');
   const projectFromCatalog = useMemo(
@@ -127,7 +134,10 @@ const Payment = () => {
   const presetReferral = (params.get('ref') ?? params.get('referral') ?? '').toUpperCase();
 
   const [enrollment, setEnrollment] = useState<EnrollmentRecord | null>(null);
-  const [enrollmentLoading, setEnrollmentLoading] = useState(Boolean(enrollmentId && checkoutKey));
+  const [academic, setAcademic] = useState<AcademicProjectCheckout | null>(null);
+  const [enrollmentLoading, setEnrollmentLoading] = useState(
+    Boolean((enrollmentId || academicId) && checkoutKey)
+  );
   const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
 
   const project = useMemo((): StudentProject | null => {
@@ -152,15 +162,26 @@ const Payment = () => {
   const [referralError, setReferralError] = useState<string | null>(null);
   const { status, error, result, pay, reset, isBusy } = useRazorpayCheckout();
 
-  const lockedFromEnrollment = Boolean(enrollment);
-  const subtotalInr = enrollment?.amount_paise
-    ? enrollment.amount_paise / 100
-    : project
-      ? project.price
-      : Number(form.amount) || 0;
-  const discountInr = referral ? Math.min(referral.discountInr, Math.max(0, subtotalInr - 1)) : 0;
+  const lockedFromEnrollment = Boolean(enrollment || academic);
+  const academicAdvanceInr = academic
+    ? (academic.payment.advance_agreed_inr ?? COLLEGE_ADVANCE_INR)
+    : null;
+  const subtotalInr = academicAdvanceInr != null
+    ? academicAdvanceInr
+    : enrollment?.amount_paise
+      ? enrollment.amount_paise / 100
+      : project
+        ? project.price
+        : Number(form.amount) || 0;
+  const discountInr = academic
+    ? 0
+    : referral
+      ? Math.min(referral.discountInr, Math.max(0, subtotalInr - 1))
+      : 0;
   const totalInr = Math.max(0, subtotalInr - discountInr);
-  const itemName = enrollment?.project.name || (project ? project.title : form.paymentFor.trim() || 'Custom payment');
+  const itemName = academic
+    ? `Advance — ${academic.project.title}`
+    : enrollment?.project.name || (project ? project.title : form.paymentFor.trim() || 'Custom payment');
 
   const paidAtLabel = useMemo(
     () =>
@@ -184,14 +205,14 @@ const Payment = () => {
 
   // Student catalog checkouts must complete intake first.
   useEffect(() => {
-    if (enrollmentId || !projectId) return;
+    if (enrollmentId || academicId || !projectId) return;
     navigate(`${studentProjectPaymentUrl(projectId)}${presetReferral ? `&ref=${encodeURIComponent(presetReferral)}` : ''}`, {
       replace: true,
     });
-  }, [enrollmentId, navigate, presetReferral, projectId]);
+  }, [academicId, enrollmentId, navigate, presetReferral, projectId]);
 
   useEffect(() => {
-    if (!enrollmentId || !checkoutKey) return;
+    if (!enrollmentId || !checkoutKey || academicId) return;
     let cancelled = false;
     setEnrollmentLoading(true);
     void fetchEnrollment(enrollmentId, checkoutKey)
@@ -224,7 +245,48 @@ const Payment = () => {
     return () => {
       cancelled = true;
     };
-  }, [checkoutKey, enrollmentId]);
+  }, [academicId, checkoutKey, enrollmentId]);
+
+  useEffect(() => {
+    if (!academicId || !checkoutKey) return;
+    let cancelled = false;
+    setEnrollmentLoading(true);
+    void fetchAcademicProjectCheckout(academicId, checkoutKey)
+      .then(({ project: record }) => {
+        if (cancelled) return;
+        if (record.payment.advance_paid || record.status !== 'awaiting_advance') {
+          setEnrollmentError(
+            record.payment.advance_paid
+              ? 'Advance already paid for this college intake.'
+              : 'This college intake is no longer awaiting advance payment.'
+          );
+          setAcademic(record);
+          return;
+        }
+        setAcademic(record);
+        setForm((prev) => ({
+          ...prev,
+          name: record.student.name,
+          email: record.student.email,
+          phone: record.student.phone,
+          college: [record.student.college, record.student.course, record.student.year_or_semester]
+            .filter(Boolean)
+            .join(' · '),
+          amount: String(record.payment.advance_agreed_inr ?? COLLEGE_ADVANCE_INR),
+          paymentFor: `College advance — ${record.project.title}`,
+        }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setEnrollmentError(err instanceof ApiError ? err.message : 'Could not load college intake.');
+      })
+      .finally(() => {
+        if (!cancelled) setEnrollmentLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [academicId, checkoutKey]);
 
   useEffect(() => {
     if (!presetReferral || !IS_PAYMENTS_ENABLED) return;
@@ -315,8 +377,17 @@ const Payment = () => {
       toast.error('This enrollment is already paid.');
       return;
     }
+    if (academic?.payment.advance_paid) {
+      toast.error('Advance already paid for this college intake.');
+      return;
+    }
 
-    if (enrollmentId && checkoutKey) {
+    if (academicId && checkoutKey) {
+      if (!academic) {
+        toast.error(enrollmentError ?? 'College intake is still loading.');
+        return;
+      }
+    } else if (enrollmentId && checkoutKey) {
       if (!enrollment) {
         toast.error(enrollmentError ?? 'Enrollment is still loading.');
         return;
@@ -329,40 +400,51 @@ const Payment = () => {
       }
     }
 
+    const purpose = academic
+      ? 'college-advance'
+      : project || enrollment
+        ? 'student-project'
+        : 'custom';
+
     captureEvent('payment_started', {
-      purpose: project || enrollment ? 'student-project' : 'custom',
+      purpose,
       amount: totalInr,
       referral_code: referral?.code,
       enrollment_id: enrollmentId ?? undefined,
+      academic_id: academicId ?? undefined,
     });
 
     await pay(
       {
-        purpose: project || enrollment ? 'student-project' : 'custom',
-        ...(project || enrollment ? {} : { amount: Math.round(Number(form.amount) * 100) }),
+        purpose,
+        ...(project || enrollment || academic ? {} : { amount: Math.round(Number(form.amount) * 100) }),
         currency: 'INR',
-        ...(enrollmentId && checkoutKey
-          ? { enrollmentId, checkoutKey }
-          : {
-              item: project
-                ? { id: project.id, name: project.title, code: project.code, tier: project.tier }
-                : { name: form.paymentFor.trim() },
-              customer: {
-                name: form.name.trim(),
-                email: form.email.trim(),
-                phone: form.phone.trim(),
-                ...(form.college.trim() ? { college: form.college.trim() } : {}),
-              },
-              ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
-            }),
-        ...(referral?.code ? { referralCode: referral.code } : {}),
+        ...(academicId && checkoutKey
+          ? { academicProjectId: academicId, checkoutKey }
+          : enrollmentId && checkoutKey
+            ? { enrollmentId, checkoutKey }
+            : {
+                item: project
+                  ? { id: project.id, name: project.title, code: project.code, tier: project.tier }
+                  : { name: form.paymentFor.trim() },
+                customer: {
+                  name: form.name.trim(),
+                  email: form.email.trim(),
+                  phone: form.phone.trim(),
+                  ...(form.college.trim() ? { college: form.college.trim() } : {}),
+                },
+                ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+              }),
+        ...(referral?.code && !academic ? { referralCode: referral.code } : {}),
       },
       {
-        description: enrollment
-          ? `${enrollment.project.code ?? ''} · ${enrollment.project.name}`.trim()
-          : project
-            ? `${project.code} · ${project.title}`
-            : itemName,
+        description: academic
+          ? `Advance · ${academic.project.title}`
+          : enrollment
+            ? `${enrollment.project.code ?? ''} · ${enrollment.project.name}`.trim()
+            : project
+              ? `${project.code} · ${project.title}`
+              : itemName,
       }
     );
   };
@@ -424,6 +506,9 @@ const Payment = () => {
                   <p className="mx-auto mt-2 max-w-md text-muted-foreground">
                     Thank you, {form.name.trim().split(/\s+/)[0]}! We&apos;ve emailed this invoice to{' '}
                     <span className="font-medium text-foreground">{form.email.trim()}</span>.
+                    {academic
+                      ? ' Your project is on track for the review / viva dates you shared.'
+                      : null}
                   </p>
                 </div>
 
@@ -462,7 +547,11 @@ const Payment = () => {
                     <div>
                       <p className="font-semibold text-foreground">{itemName}</p>
                       <p className="mt-0.5 text-sm text-muted-foreground">
-                        {project ? `${project.code} · ${DOMAIN_BY_ID[project.domain].label}` : 'Custom payment'}
+                        {academic
+                          ? `Package ${formatINR(academic.payment.amount_agreed_inr ?? COLLEGE_PACKAGE_INR)} · remaining ${formatINR(COLLEGE_BALANCE_INR)} before handover`
+                          : project
+                            ? `${project.code} · ${DOMAIN_BY_ID[project.domain].label}`
+                            : 'Custom payment'}
                       </p>
                     </div>
                     <p className="font-medium tabular-nums text-foreground">{formatAmount(invoiceSubtotal)}</p>
@@ -480,7 +569,7 @@ const Payment = () => {
                       <p className="text-sm font-medium text-foreground">Total paid</p>
                       <p className="mt-1 flex items-center gap-1.5 text-sm text-primary">
                         <CheckCircle2 className="h-4 w-4" aria-hidden />
-                        Paid in full
+                        {academic ? 'Advance paid' : 'Paid in full'}
                       </p>
                     </div>
                     <p className="text-3xl font-bold tracking-tight tabular-nums text-foreground">{formatAmount(invoiceTotal)}</p>
@@ -515,26 +604,38 @@ const Payment = () => {
                     Encrypted checkout · Razorpay
                   </span>
                   <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                    {lockedFromEnrollment ? 'Pay for your project' : project ? 'Complete your order' : 'Make a payment'}
+                    {academic
+                      ? 'Pay advance to lock your slot'
+                      : lockedFromEnrollment
+                        ? 'Pay for your project'
+                        : project
+                          ? 'Complete your order'
+                          : 'Make a payment'}
                   </h1>
                   <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-                    {lockedFromEnrollment
-                      ? 'Your intake details are locked in. Apply a referral code if you have one, then pay securely.'
-                      : 'Pay with UPI, cards, netbanking or wallets. Have a GoDevs referral code? Apply it below for an instant discount.'}
+                    {academic
+                      ? `₹${COLLEGE_ADVANCE_INR.toLocaleString('en-IN')} advance now · package ₹${COLLEGE_PACKAGE_INR.toLocaleString('en-IN')} · ₹${COLLEGE_BALANCE_INR.toLocaleString('en-IN')} before handover. Paying advance puts your reviews on our delivery track.`
+                      : lockedFromEnrollment
+                        ? 'Your intake details are locked in. Apply a referral code if you have one, then pay securely.'
+                        : 'Pay with UPI, cards, netbanking or wallets. Have a GoDevs referral code? Apply it below for an instant discount.'}
                   </p>
                 </header>
 
                 {enrollmentLoading && (
                   <p className="mx-auto mt-8 flex max-w-3xl items-center justify-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    Loading your enrollment…
+                    {academicId ? 'Loading your college intake…' : 'Loading your enrollment…'}
                   </p>
                 )}
                 {enrollmentError && !enrollmentLoading && (
                   <p className="mx-auto mt-8 flex max-w-3xl items-start gap-2 rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                     {enrollmentError}{' '}
-                    {enrollment?.project.id ? (
+                    {academicId ? (
+                      <Link to={COLLEGE_INTAKE_PATH} className="font-semibold underline">
+                        New intake
+                      </Link>
+                    ) : enrollment?.project.id ? (
                       <Link to={`${ENROLL_PATH}?project=${encodeURIComponent(enrollment.project.id)}`} className="font-semibold underline">
                         Start again
                       </Link>
@@ -565,14 +666,14 @@ const Payment = () => {
                       </a>
                     </Button>
                   </div>
-                ) : enrollmentId && enrollmentLoading ? null : enrollmentId && enrollmentError && !enrollment ? null : (
+                ) : (enrollmentId || academicId) && enrollmentLoading ? null : (enrollmentId || academicId) && enrollmentError && !enrollment && !academic ? null : (
                   <div className="mx-auto mt-10 grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
                     <form
                       onSubmit={handleSubmit}
                       className="space-y-6 rounded-[1.75rem] border border-border bg-card p-5 shadow-soft sm:p-8"
                       noValidate
                     >
-                      {!project && (
+                      {!project && !academic && (
                         <fieldset className="space-y-4">
                           <legend className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                             Payment details
@@ -612,21 +713,33 @@ const Payment = () => {
                       {lockedFromEnrollment ? (
                         <div className="rounded-2xl border border-border/80 bg-muted/20 p-4">
                           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                            Student details
+                            {academic ? 'College intake' : 'Student details'}
                           </p>
                           <p className="mt-2 font-semibold text-foreground">{form.name}</p>
                           <p className="text-sm text-muted-foreground">
                             {form.email} · {form.phone}
                           </p>
                           {form.college ? <p className="mt-1 text-sm text-muted-foreground">{form.college}</p> : null}
+                          {academic ? (
+                            <p className="mt-2 text-sm font-medium text-foreground">{academic.project.title}</p>
+                          ) : null}
                           <p className="mt-3 text-xs text-muted-foreground">
                             Need to change something?{' '}
-                            <Link
-                              to={`${ENROLL_PATH}?project=${encodeURIComponent(enrollment?.project.id ?? '')}`}
-                              className="font-medium text-primary underline-offset-2 hover:underline"
-                            >
-                              Update intake form
-                            </Link>
+                            {academic ? (
+                              <Link
+                                to={COLLEGE_INTAKE_PATH}
+                                className="font-medium text-primary underline-offset-2 hover:underline"
+                              >
+                                Submit a new intake
+                              </Link>
+                            ) : (
+                              <Link
+                                to={`${ENROLL_PATH}?project=${encodeURIComponent(enrollment?.project.id ?? '')}`}
+                                className="font-medium text-primary underline-offset-2 hover:underline"
+                              >
+                                Update intake form
+                              </Link>
+                            )}
                           </p>
                         </div>
                       ) : (
@@ -699,6 +812,7 @@ const Payment = () => {
                         </fieldset>
                       )}
 
+                      {!academic ? (
                       <fieldset className="space-y-3 rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-card to-card p-4">
                         <legend className="px-1 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                           Referral / discount
@@ -787,6 +901,7 @@ const Payment = () => {
                           </p>
                         )}
                       </fieldset>
+                      ) : null}
 
                       {status === 'failed' && error && (
                         <p role="alert" className="flex items-start gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">

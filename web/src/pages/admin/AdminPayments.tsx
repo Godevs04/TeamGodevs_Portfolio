@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Download, RefreshCw, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -6,12 +7,18 @@ import { Input } from '@/components/ui/input';
 import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
 import {
+  downloadAdminAcademicInvoice,
   downloadAdminInvoice,
+  exportAdminAcademicProjectsCsv,
   exportAdminEnrollmentsCsv,
+  fetchAdminAcademicProjects,
   fetchAdminEnrollments,
+  resendAdminAcademicInvoice,
   resendAdminInvoice,
+  type AdminAcademicProject,
   type AdminEnrollment,
 } from '@/lib/admin-api';
+import { ADMIN_PATH } from '@/lib/features';
 import {
   AdminPageHeader,
   AdminPanel,
@@ -23,8 +30,34 @@ import { formatWhen } from '@/pages/admin/admin-utils';
 
 const PAID_STATUSES = new Set(['paid', 'in_delivery', 'delivered']);
 
+type PaymentRow =
+  | {
+      kind: 'enrollment';
+      id: string;
+      name: string;
+      subtitle: string;
+      receipt: string | null;
+      amountInr: number | null;
+      status: string;
+      paidAt: string | null;
+      canInvoice: boolean;
+    }
+  | {
+      kind: 'academic';
+      id: string;
+      name: string;
+      subtitle: string;
+      receipt: string | null;
+      amountInr: number | null;
+      status: string;
+      paidAt: string | null;
+      canInvoice: boolean;
+      paymentStatus: string;
+    };
+
 const AdminPayments = () => {
-  const [items, setItems] = useState<AdminEnrollment[]>([]);
+  const [enrollments, setEnrollments] = useState<AdminEnrollment[]>([]);
+  const [academic, setAcademic] = useState<AdminAcademicProject[]>([]);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -32,8 +65,22 @@ const AdminPayments = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchAdminEnrollments({ q: q.trim() || undefined, status: 'all' });
-      setItems(data.items.filter((item) => PAID_STATUSES.has(item.status) || item.receipt));
+      const [enrollData, academicData] = await Promise.all([
+        fetchAdminEnrollments({ q: q.trim() || undefined, status: 'all' }),
+        fetchAdminAcademicProjects({ q: q.trim() || undefined, status: 'all' }),
+      ]);
+      setEnrollments(
+        enrollData.items.filter((item) => PAID_STATUSES.has(item.status) || item.receipt)
+      );
+      setAcademic(
+        academicData.items.filter(
+          (item) =>
+            item.payment.advance_paid ||
+            item.payment.amount_received_inr > 0 ||
+            item.receipt ||
+            item.razorpay_order_id
+        )
+      );
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : 'Could not load payments.');
     } finally {
@@ -48,20 +95,86 @@ const AdminPayments = () => {
     return () => window.clearTimeout(timer);
   }, [load]);
 
+  const rows = useMemo((): PaymentRow[] => {
+    const enrollRows: PaymentRow[] = enrollments.map((item) => ({
+      kind: 'enrollment',
+      id: item.enrollment_id,
+      name: item.student.name,
+      subtitle: item.project.name,
+      receipt: item.receipt,
+      amountInr: item.amount_paise != null ? Math.round(item.amount_paise / 100) : null,
+      status: item.status,
+      paidAt: item.paid_at,
+      canInvoice: Boolean(item.razorpay_order_id),
+    }));
+    const academicRows: PaymentRow[] = academic.map((item) => ({
+      kind: 'academic',
+      id: item.id,
+      name: item.student.name,
+      subtitle: item.project.title,
+      receipt: item.receipt,
+      amountInr: item.payment.amount_received_inr,
+      status: item.status,
+      paidAt: item.advance_paid_at,
+      canInvoice: Boolean(item.razorpay_order_id),
+      paymentStatus: item.payment.payment_status,
+    }));
+    return [...enrollRows, ...academicRows].sort((a, b) => {
+      const aTime = a.paidAt ? new Date(a.paidAt).getTime() : 0;
+      const bTime = b.paidAt ? new Date(b.paidAt).getTime() : 0;
+      return bTime - aTime;
+    });
+  }, [enrollments, academic]);
+
   const totals = useMemo(() => {
-    const revenue = items.reduce((sum, item) => sum + (item.amount_paise ?? 0), 0);
+    const revenue = rows.reduce((sum, row) => sum + (row.amountInr ?? 0), 0);
     return {
-      count: items.length,
-      revenueInr: Math.round(revenue / 100),
+      count: rows.length,
+      revenueInr: revenue,
+      academicCount: academic.length,
+      enrollCount: enrollments.length,
     };
-  }, [items]);
+  }, [rows, academic.length, enrollments.length]);
+
+  const downloadPdf = async (row: PaymentRow) => {
+    setBusyId(row.id);
+    try {
+      const blob =
+        row.kind === 'enrollment'
+          ? await downloadAdminInvoice(row.id)
+          : await downloadAdminAcademicInvoice(row.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `invoice-${row.receipt ?? row.id}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Download failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const resendEmail = async (row: PaymentRow) => {
+    setBusyId(row.id);
+    try {
+      if (row.kind === 'enrollment') await resendAdminInvoice(row.id);
+      else await resendAdminAcademicInvoice(row.id);
+      toast.success('Invoice resent');
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Resend failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
         eyebrow="Finance"
         title="Payments & invoices"
-        description="Paid enrollments with receipt IDs, invoice PDF download, and one-click email resend."
+        description="Catalog enrollments and college advance payments — receipts, PDF invoices, and email resend."
         actions={
           <>
             <Button
@@ -77,9 +190,13 @@ const AdminPayments = () => {
               type="button"
               className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
               onClick={() => {
-                void exportAdminEnrollmentsCsv({ q: q.trim() || undefined, status: 'paid' })
-                  .then((csv) => {
-                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                void Promise.all([
+                  exportAdminEnrollmentsCsv({ q: q.trim() || undefined, status: 'paid' }),
+                  exportAdminAcademicProjectsCsv({ q: q.trim() || undefined }),
+                ])
+                  .then(([enrollCsv, academicCsv]) => {
+                    const combined = `${enrollCsv.trim()}\n\n# Academic advances\n${academicCsv.trim()}\n`;
+                    const blob = new Blob([combined], { type: 'text/csv;charset=utf-8' });
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
@@ -87,24 +204,48 @@ const AdminPayments = () => {
                     a.click();
                     URL.revokeObjectURL(url);
                   })
-                  .catch((error) => toast.error(error instanceof ApiError ? error.message : 'Export failed.'));
+                  .catch((error) =>
+                    toast.error(error instanceof ApiError ? error.message : 'Export failed.')
+                  );
               }}
             >
               <Download className="h-4 w-4" aria-hidden />
-              Export paid CSV
+              Export CSV
             </Button>
           </>
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <AdminPanel className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Paid records</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+            Paid records
+          </p>
           <p className="mt-2 text-3xl font-semibold tabular-nums text-emerald-950">{totals.count}</p>
+          <p className="mt-1 text-xs text-emerald-900/45">
+            {totals.enrollCount} catalog · {totals.academicCount} academic
+          </p>
         </AdminPanel>
         <AdminPanel className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Collected (filtered)</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-emerald-950">{formatINR(totals.revenueInr)}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+            Collected (filtered)
+          </p>
+          <p className="mt-2 text-3xl font-semibold tabular-nums text-emerald-950">
+            {formatINR(totals.revenueInr)}
+          </p>
+        </AdminPanel>
+        <AdminPanel className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+            Quick links
+          </p>
+          <div className="mt-3 flex flex-col gap-1.5 text-sm">
+            <Link to={`${ADMIN_PATH}/students`} className="font-semibold text-emerald-700 hover:underline">
+              Catalog students →
+            </Link>
+            <Link to={`${ADMIN_PATH}/academic`} className="font-semibold text-teal-700 hover:underline">
+              Academic projects →
+            </Link>
+          </div>
         </AdminPanel>
       </div>
 
@@ -121,6 +262,7 @@ const AdminPayments = () => {
             <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
               <tr>
                 <th className="px-4 py-3 font-semibold">Student</th>
+                <th className="px-4 py-3 font-semibold">Source</th>
                 <th className="px-4 py-3 font-semibold">Receipt</th>
                 <th className="px-4 py-3 font-semibold">Amount</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
@@ -131,41 +273,57 @@ const AdminPayments = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={7} className="px-4 py-12 text-center text-emerald-900/45">
                     Loading payments…
                   </td>
                 </tr>
-              ) : items.length === 0 ? (
+              ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-emerald-900/45">
-                    No paid enrollments yet.
+                  <td colSpan={7} className="px-4 py-12 text-center text-emerald-900/45">
+                    No paid records yet.
                   </td>
                 </tr>
               ) : (
-                items.map((item) => (
-                  <tr key={item.enrollment_id} className="border-t border-emerald-900/5">
+                rows.map((row) => (
+                  <tr key={`${row.kind}-${row.id}`} className="border-t border-emerald-900/5">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <Avatar name={item.student.name} />
+                        <Avatar name={row.name} />
                         <div>
-                          <p className="font-semibold text-emerald-950">{item.student.name}</p>
-                          <p className="text-xs text-emerald-900/45">{item.project.name}</p>
+                          <p className="font-semibold text-emerald-950">{row.name}</p>
+                          <p className="text-xs text-emerald-900/45">{row.subtitle}</p>
                         </div>
                       </div>
                     </td>
                     <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          row.kind === 'academic'
+                            ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-900/10'
+                            : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-900/10'
+                        }`}
+                      >
+                        {row.kind === 'academic' ? 'Academic' : 'Catalog'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-emerald-900">{item.receipt ?? '—'}</span>
-                        {item.receipt ? <CopyButton value={item.receipt} label="ID" /> : null}
+                        <span className="font-mono text-xs text-emerald-900">{row.receipt ?? '—'}</span>
+                        {row.receipt ? <CopyButton value={row.receipt} label="ID" /> : null}
                       </div>
                     </td>
                     <td className="px-4 py-3 font-medium tabular-nums">
-                      {item.amount_paise != null ? formatINR(Math.round(item.amount_paise / 100)) : '—'}
+                      {row.amountInr != null ? formatINR(row.amountInr) : '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={item.status} />
+                      <div className="flex flex-wrap gap-1.5">
+                        <StatusBadge status={row.status} />
+                        {row.kind === 'academic' ? (
+                          <StatusBadge status={row.paymentStatus} />
+                        ) : null}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-emerald-900/55">{formatWhen(item.paid_at)}</td>
+                    <td className="px-4 py-3 text-emerald-900/55">{formatWhen(row.paidAt)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         <Button
@@ -173,23 +331,8 @@ const AdminPayments = () => {
                           size="sm"
                           variant="outline"
                           className="h-8 rounded-lg"
-                          disabled={busyId === item.enrollment_id || !item.razorpay_order_id}
-                          onClick={() => {
-                            setBusyId(item.enrollment_id);
-                            void downloadAdminInvoice(item.enrollment_id)
-                              .then((blob) => {
-                                const url = URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = `invoice-${item.receipt ?? item.enrollment_id}.pdf`;
-                                a.click();
-                                URL.revokeObjectURL(url);
-                              })
-                              .catch((error) =>
-                                toast.error(error instanceof ApiError ? error.message : 'Download failed.')
-                              )
-                              .finally(() => setBusyId(null));
-                          }}
+                          disabled={busyId === row.id || !row.canInvoice}
+                          onClick={() => void downloadPdf(row)}
                         >
                           <Download className="h-3.5 w-3.5" aria-hidden />
                           PDF
@@ -199,16 +342,8 @@ const AdminPayments = () => {
                           size="sm"
                           variant="outline"
                           className="h-8 rounded-lg"
-                          disabled={busyId === item.enrollment_id || !item.razorpay_order_id}
-                          onClick={() => {
-                            setBusyId(item.enrollment_id);
-                            void resendAdminInvoice(item.enrollment_id)
-                              .then(() => toast.success('Invoice resent'))
-                              .catch((error) =>
-                                toast.error(error instanceof ApiError ? error.message : 'Resend failed.')
-                              )
-                              .finally(() => setBusyId(null));
-                          }}
+                          disabled={busyId === row.id || !row.canInvoice}
+                          onClick={() => void resendEmail(row)}
                         >
                           <Send className="h-3.5 w-3.5" aria-hidden />
                           Email

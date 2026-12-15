@@ -7,12 +7,13 @@ const isTruthy = (value: string | undefined) =>
 
 /**
  * Show student / college project surfaces:
- * nav + footer links, home teaser, /student-projects + /enroll routes,
+ * nav + footer links, home teaser, /student-projects + /enroll + /college-intake routes,
  * and the college vs client branch on the contact form.
  */
 export const IS_COLLEGE_PROJECT = isTruthy(import.meta.env.VITE_IS_COLLEGE_PROJECT);
 
 export const STUDENT_PROJECTS_PATH = '/student-projects';
+export const COLLEGE_INTAKE_PATH = '/college-intake';
 
 /** Online payments (Razorpay) — enabled when the public key id is configured. */
 export const IS_PAYMENTS_ENABLED = Boolean(import.meta.env.VITE_RAZORPAY_KEY_ID?.trim());
@@ -27,3 +28,6 @@ export const studentProjectPaymentUrl = (projectId: string) =>
 
 export const enrollmentCheckoutUrl = (enrollmentId: string, checkoutKey: string) =>
   `${PAYMENT_PATH}?enrollment=${encodeURIComponent(enrollmentId)}&key=${encodeURIComponent(checkoutKey)}`;
+
+export const academicCheckoutUrl = (academicProjectId: string, checkoutKey: string) =>
+  `${PAYMENT_PATH}?academic=${encodeURIComponent(academicProjectId)}&key=${encodeURIComponent(checkoutKey)}`;

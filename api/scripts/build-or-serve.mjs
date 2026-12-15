@@ -8,15 +8,30 @@
  *   Build Command : npm run render:build
  *   Start Command : npm start
  */
+import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+
+const root = path.dirname(fileURLToPath(new URL('.', import.meta.url)));
+const apiRoot = path.join(root, '..');
 
 const compile = spawnSync('npx', ['tsc', '-p', 'tsconfig.json'], {
   stdio: 'inherit',
   shell: process.platform === 'win32',
+  cwd: apiRoot,
 });
 
 if (compile.status !== 0) {
   process.exit(compile.status ?? 1);
+}
+
+// tsc does not copy static assets — keep brand logo available at runtime.
+const assetsSrc = path.join(apiRoot, 'src/assets');
+const assetsDest = path.join(apiRoot, 'dist/assets');
+if (existsSync(assetsSrc)) {
+  mkdirSync(assetsDest, { recursive: true });
+  cpSync(assetsSrc, assetsDest, { recursive: true });
 }
 
 if (process.env.RENDER === 'true') {
