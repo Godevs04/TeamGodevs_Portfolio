@@ -256,11 +256,15 @@ export async function buildInvoicePdf(data: PaymentEmailData): Promise<Buffer> {
     const subtotal = data.subtotal ?? data.amount;
     const discountPaise = data.discountPaise ?? 0;
     const purposeNote =
-      data.purpose === 'college-advance'
-        ? 'College project advance · Paid online via Razorpay'
-        : data.purpose === 'student-project'
-          ? 'Student project enrollment · Paid online via Razorpay'
-          : 'Custom payment · Paid online via Razorpay';
+      data.balance?.kind === 'consolidated'
+        ? 'College project · Consolidated payment statement'
+        : data.purpose === 'college-advance'
+          ? 'College project advance · Paid online via Razorpay'
+          : data.purpose === 'college-balance'
+            ? 'College project balance · Paid online via Razorpay'
+            : data.purpose === 'student-project'
+              ? 'Student project enrollment · Paid online via Razorpay'
+              : 'Custom payment · Paid online via Razorpay';
 
     const itemTitleY = y;
     doc.fillColor(ink).font('Helvetica-Bold').fontSize(11).text(data.itemName, marginX, itemTitleY, {
@@ -338,7 +342,14 @@ export async function buildInvoicePdf(data: PaymentEmailData): Promise<Buffer> {
       });
 
     y += 34;
-    const statusLabel = data.purpose === 'college-advance' ? 'ADVANCE PAID' : 'PAID IN FULL';
+    const statusLabel =
+      data.balance?.kind === 'consolidated' || (data.balance && data.balance.remainingPaise <= 0)
+        ? 'PAID IN FULL'
+        : data.purpose === 'college-advance'
+          ? 'ADVANCE PAID'
+          : data.purpose === 'college-balance'
+            ? 'BALANCE PAYMENT RECEIVED'
+            : 'PAID IN FULL';
     doc
       .fillColor(green)
       .font('Helvetica-Bold')
@@ -350,12 +361,80 @@ export async function buildInvoicePdf(data: PaymentEmailData): Promise<Buffer> {
       });
 
     y += 28;
+    if (data.balance) {
+      const balanceRows: Array<[string, number]> =
+        data.balance.kind === 'consolidated'
+          ? [
+              ['Package total', data.balance.packagePaise],
+              ['Total paid', data.balance.totalPaidPaise],
+              ['Remaining', data.balance.remainingPaise],
+            ]
+          : [
+              ['Package total', data.balance.packagePaise],
+              ['Previously paid', data.balance.previouslyPaidPaise],
+              ['This payment', data.amount],
+              ['Total paid', data.balance.totalPaidPaise],
+              ['Remaining', data.balance.remainingPaise],
+            ];
+      doc.fillColor(softMute).font('Helvetica-Bold').fontSize(8).text('PACKAGE BALANCE', marginX, y, {
+        characterSpacing: 1.1,
+        lineBreak: false,
+      });
+      y += 16;
+      for (const [label, paise] of balanceRows) {
+        doc.fillColor(mute).font('Helvetica').fontSize(9).text(label, marginX, y, { lineBreak: false });
+        doc
+          .fillColor(ink)
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .text(money(paise, data.currency), amountColX, y, {
+            width: amountColW,
+            align: 'right',
+            lineBreak: false,
+          });
+        y += 14;
+      }
+      if (data.balance.kind === 'consolidated' && data.balance.lines?.length) {
+        y += 8;
+        doc.fillColor(softMute).font('Helvetica-Bold').fontSize(8).text('PAYMENTS RECEIVED', marginX, y, {
+          characterSpacing: 1.1,
+          lineBreak: false,
+        });
+        y += 16;
+        for (const line of data.balance.lines) {
+          doc.fillColor(ink).font('Helvetica').fontSize(9).text(line.label, marginX, y, {
+            width: descColW,
+            lineBreak: false,
+          });
+          doc
+            .fillColor(ink)
+            .font('Helvetica-Bold')
+            .fontSize(9)
+            .text(money(line.amountPaise, data.currency), amountColX, y, {
+              width: amountColW,
+              align: 'right',
+              lineBreak: false,
+            });
+          y += 13;
+          if (line.receipt) {
+            doc.fillColor(softMute).font('Helvetica').fontSize(8).text(line.receipt, marginX, y, {
+              width: descColW,
+              lineBreak: false,
+            });
+            y += 12;
+          }
+        }
+      }
+      y += 10;
+    }
     doc
       .fillColor(mute)
       .font('Helvetica')
       .fontSize(9)
       .text(
-        'Our team will contact you within 24 hours on email or WhatsApp to confirm next steps. Please keep this invoice for your records.',
+        data.balance && data.balance.remainingPaise > 0
+          ? `Remaining balance ${money(data.balance.remainingPaise, data.currency)}. Our team will contact you within 24 hours on email or WhatsApp to confirm next steps. Please keep this invoice for your records.`
+          : 'Our team will contact you within 24 hours on email or WhatsApp to confirm next steps. Please keep this invoice for your records.',
         marginX,
         y,
         { width: contentW, align: 'left' }

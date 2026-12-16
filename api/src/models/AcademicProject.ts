@@ -81,6 +81,8 @@ const academicProjectSchema = new Schema(
     razorpayOrderId: { type: String, default: null },
     receipt: { type: String, default: null },
     advancePaidAt: { type: Date, default: null },
+    /** Legacy flag from the earlier paid-in-full email. Payment receipts no longer send that second email. */
+    consolidatedInvoiceSentAt: { type: Date, default: null },
     ipAddress: { type: String, default: null },
     userAgent: { type: String, default: null },
   },

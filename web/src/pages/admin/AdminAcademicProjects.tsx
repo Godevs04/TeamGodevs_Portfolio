@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   CalendarClock,
+  Copy,
   Download,
   FileText,
   Mail,
@@ -21,14 +22,20 @@ import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
 import {
   bulkDeleteAdminAcademicProjects,
+  createAdminAcademicPaymentRequest,
   deleteAdminAcademicProject,
   downloadAdminAcademicAbstract,
+  downloadAdminAcademicConsolidatedInvoice,
   downloadAdminAcademicInvoice,
+  downloadAdminAcademicOrderInvoice,
   exportAdminAcademicProjectsCsv,
+  fetchAdminAcademicPaymentRequests,
   fetchAdminAcademicProject,
   fetchAdminAcademicProjects,
   resendAdminAcademicInvoice,
+  resendAdminAcademicPaymentRequest,
   updateAdminAcademicProject,
+  type AdminAcademicPaymentLedger,
   type AdminAcademicProject,
 } from '@/lib/admin-api';
 import { cn } from '@/lib/utils';
@@ -145,6 +152,8 @@ const AdminAcademicProjects = () => {
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
+  const [ledger, setLedger] = useState<AdminAcademicPaymentLedger | null>(null);
+  const [collectAmount, setCollectAmount] = useState('');
   const visibleIds = useMemo(() => items.map((item) => item.id), [items]);
   const selection = useAdminSelection(visibleIds);
 
@@ -195,15 +204,27 @@ const AdminAcademicProjects = () => {
     if (!selectedId) {
       setDetail(null);
       setForm(emptyForm());
+      setLedger(null);
+      setCollectAmount('');
       return;
     }
     void fetchAdminAcademicProject(selectedId)
       .then((data) => {
         setDetail(data.project);
         setForm(formFromProject(data.project));
+        setCollectAmount(
+          data.project.payment.balance_inr != null && data.project.payment.balance_inr > 0
+            ? String(data.project.payment.balance_inr)
+            : ''
+        );
       })
       .catch((error) =>
         toast.error(error instanceof ApiError ? error.message : 'Could not load detail.')
+      );
+    void fetchAdminAcademicPaymentRequests(selectedId)
+      .then((data) => setLedger(data))
+      .catch((error) =>
+        toast.error(error instanceof ApiError ? error.message : 'Could not load payment links.')
       );
   }, [selectedId]);
 
@@ -225,10 +246,56 @@ const AdminAcademicProjects = () => {
     if (!detail) return null;
     const digits = detail.student.phone.replace(/\D/g, '');
     const text = encodeURIComponent(
-      `Hi ${detail.student.name}, this is TeamGoDevs regarding ${detail.project.title}.`
+      ledger?.open?.whatsapp_text ??
+        `Hi ${detail.student.name}, this is TeamGoDevs regarding ${detail.project.title}.`
     );
     return `https://wa.me/${digits}?text=${text}`;
-  }, [detail]);
+  }, [detail, ledger]);
+
+  const refreshLedger = async (projectId: string) => {
+    const [project, payments] = await Promise.all([
+      fetchAdminAcademicProject(projectId),
+      fetchAdminAcademicPaymentRequests(projectId),
+    ]);
+    applyDetail(project.project);
+    setLedger(payments);
+  };
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const generatePaymentLink = async (sendEmail: boolean) => {
+    if (!detail) return;
+    const amountInr = Number(collectAmount);
+    if (!Number.isFinite(amountInr) || amountInr < 1) {
+      toast.error('Enter a payment amount of at least ₹1.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await createAdminAcademicPaymentRequest(detail.id, { amountInr, sendEmail });
+      await refreshLedger(detail.id);
+      toast.success(sendEmail ? 'Payment link emailed' : 'Payment link ready');
+      if (!sendEmail) {
+        try {
+          await navigator.clipboard.writeText(data.request.pay_url);
+          toast.success('Payment link copied');
+        } catch {
+          toast.error('Link created. Copy it from the open link below.');
+        }
+      }
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Could not create the payment link.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const applyDetail = (project: AdminAcademicProject) => {
     setDetail(project);
@@ -777,6 +844,157 @@ const AdminAcademicProjects = () => {
                     className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
                   />
                 </div>
+              </section>
+
+              <section className="space-y-3 rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+                  Collect payment
+                </p>
+                <p className="text-xs text-emerald-900/55">
+                  Generate a Razorpay link for the remaining balance or a custom amount up to{' '}
+                  {detail.payment.balance_inr != null ? formatINR(detail.payment.balance_inr) : '—'}.
+                </p>
+                {(detail.payment.balance_inr ?? 0) > 0 ? (
+                  <>
+                    <div>
+                      <Label className="text-xs text-emerald-900/55">Amount (₹)</Label>
+                      <Input
+                        inputMode="decimal"
+                        value={collectAmount}
+                        onChange={(e) => setCollectAmount(e.target.value)}
+                        className="mt-1 rounded-xl border-emerald-900/10 bg-white"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        disabled={busy}
+                        className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+                        onClick={() => void generatePaymentLink(true)}
+                      >
+                        <Send className="h-4 w-4" aria-hidden />
+                        Generate and email
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        className="rounded-xl"
+                        onClick={() => void generatePaymentLink(false)}
+                      >
+                        Generate link
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-emerald-800">Package paid in full.</p>
+                )}
+                {ledger?.open ? (
+                  <div className="space-y-2 rounded-xl border border-emerald-900/8 bg-white p-3">
+                    <p className="text-xs font-semibold text-emerald-950">
+                      Open link · {formatINR(ledger.open.amount_inr)}
+                    </p>
+                    <p className="break-all font-mono text-[11px] text-emerald-900/60">{ledger.open.pay_url}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="rounded-xl"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(ledger.open!.pay_url).then(() => {
+                            toast.success('Payment link copied');
+                          });
+                        }}
+                      >
+                        <Copy className="h-4 w-4" aria-hidden />
+                        Copy link
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="rounded-xl"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(ledger.open!.whatsapp_text).then(() => {
+                            toast.success('WhatsApp message copied');
+                          });
+                        }}
+                      >
+                        <MessageCircle className="h-4 w-4" aria-hidden />
+                        Copy WhatsApp message
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        className="rounded-xl"
+                        onClick={() => {
+                          setBusy(true);
+                          void resendAdminAcademicPaymentRequest(detail.id, ledger.open!.id)
+                            .then(() => toast.success('Payment link emailed'))
+                            .catch((error) =>
+                              toast.error(error instanceof ApiError ? error.message : 'Could not send the email.')
+                            )
+                            .finally(() => setBusy(false));
+                        }}
+                      >
+                        <Mail className="h-4 w-4" aria-hidden />
+                        Resend email
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+                {ledger?.payments.length ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-emerald-950">Payment history</p>
+                    {ledger.payments.map((payment) => (
+                      <div
+                        key={payment.order_id}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-emerald-950">
+                            {formatINR(payment.amount_inr)} · {payment.label}
+                          </p>
+                          <p className="text-emerald-900/45">
+                            {payment.receipt}
+                            {payment.paid_at ? ` · ${formatWhen(payment.paid_at)}` : ''}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-8 rounded-lg px-2 text-xs"
+                          onClick={() => {
+                            void downloadAdminAcademicOrderInvoice(detail.id, payment.order_id)
+                              .then((blob) => downloadBlob(blob, `invoice-${payment.receipt}.pdf`))
+                              .catch((error) =>
+                                toast.error(error instanceof ApiError ? error.message : 'Download failed.')
+                              );
+                          }}
+                        >
+                          Invoice
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {ledger?.fully_paid ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => {
+                      void downloadAdminAcademicConsolidatedInvoice(detail.id)
+                        .then((blob) => downloadBlob(blob, `consolidated-${detail.student.name}.pdf`))
+                        .catch((error) =>
+                          toast.error(error instanceof ApiError ? error.message : 'Download failed.')
+                        );
+                    }}
+                  >
+                    <Download className="h-4 w-4" aria-hidden />
+                    Consolidated invoice
+                  </Button>
+                ) : null}
               </section>
 
               <section className="space-y-2">

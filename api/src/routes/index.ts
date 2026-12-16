@@ -34,6 +34,16 @@ import {
   getAcademicCheckoutHandler,
   getAcademicProjectCheckoutHandler,
 } from '../controllers/academic-project.controller.js';
+import {
+  adminCreateAcademicPaymentRequestHandler,
+  adminDownloadAcademicOrderInvoiceHandler,
+  adminDownloadConsolidatedInvoiceHandler,
+  adminListAcademicPaymentRequestsHandler,
+  adminResendAcademicPaymentRequestHandler,
+  createAcademicPaymentRequestOrderHandler,
+  getAcademicPaymentRequestHandler,
+  reconcileAcademicPaymentRequestHandler,
+} from '../controllers/academic-payment-request.controller.js';
 import { submitContact } from '../controllers/contact.controller.js';
 import {
   createEnrollmentHandler,
@@ -121,6 +131,14 @@ apiRouter.post('/payment-failed', paymentLimiter, paymentFailedHandler);
 apiRouter.get('/orders/:orderId', paymentLimiter, getOrderHandler);
 apiRouter.get('/orders/:orderId/invoice.pdf', paymentLimiter, downloadInvoiceHandler);
 
+apiRouter.get('/academic-payment-requests/:token', paymentLimiter, getAcademicPaymentRequestHandler);
+apiRouter.post('/academic-payment-requests/:token/order', paymentLimiter, createAcademicPaymentRequestOrderHandler);
+apiRouter.post(
+  '/academic-payment-requests/:token/reconcile',
+  paymentLimiter,
+  reconcileAcademicPaymentRequestHandler
+);
+
 apiRouter.post('/enrollments', paymentLimiter, createEnrollmentHandler);
 apiRouter.post('/enrollments/resume', paymentLimiter, resumeEnrollmentHandler);
 apiRouter.get('/enrollments/:enrollmentId', paymentLimiter, getEnrollmentHandler);
@@ -164,4 +182,29 @@ apiRouter.post(
   '/admin/academic-projects/:id/resend-invoice',
   requireAdmin,
   adminResendAcademicInvoiceHandler
+);
+apiRouter.get(
+  '/admin/academic-projects/:id/payment-requests',
+  requireAdmin,
+  adminListAcademicPaymentRequestsHandler
+);
+apiRouter.post(
+  '/admin/academic-projects/:id/payment-requests',
+  requireAdmin,
+  adminCreateAcademicPaymentRequestHandler
+);
+apiRouter.post(
+  '/admin/academic-projects/:id/payment-requests/:requestId/send',
+  requireAdmin,
+  adminResendAcademicPaymentRequestHandler
+);
+apiRouter.get(
+  '/admin/academic-projects/:id/payments/:orderId/invoice.pdf',
+  requireAdmin,
+  adminDownloadAcademicOrderInvoiceHandler
+);
+apiRouter.get(
+  '/admin/academic-projects/:id/consolidated-invoice.pdf',
+  requireAdmin,
+  adminDownloadConsolidatedInvoiceHandler
 );

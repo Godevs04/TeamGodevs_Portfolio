@@ -47,6 +47,7 @@ export function buildOpenApiDocument(serverUrl: string) {
         '4. Razorpay → `POST /api/verify-payment` (or webhook / reconcile) creates the academic project as `new` with the advance recorded.',
         '5. Older unpaid intakes still use `GET /api/academic-projects/{id}?key=` and `academicProjectId` checkout.',
         '6. Admin CRM: `/api/admin/academic-projects` (list/patch/CSV/abstract/invoice). List endpoints reconcile captured Razorpay advances.',
+        '7. Admin can issue a `college-balance` pay link for a custom amount up to the remaining package balance. The student pays at `/pay/balance/{token}`. Each capture adds to received and sends one invoice email to the student and one copy to the team. A paid-in-full statement stays available as an admin PDF download.',
         '',
         '## Admin',
         '`POST /api/admin/login` sets an httpOnly session cookie. Protects `/api/admin/*` student CRM routes.',
@@ -632,6 +633,47 @@ export function buildOpenApiDocument(serverUrl: string) {
               },
             },
           },
+        },
+      },
+      '/api/admin/academic-projects/{id}/payment-requests': {
+        get: {
+          tags: ['Admin', 'Academic'],
+          summary: 'List balance payment link and Razorpay payment history',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Open link and paid orders' } },
+        },
+        post: {
+          tags: ['Admin', 'Academic'],
+          summary: 'Create a balance payment link',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: json({
+              type: 'object',
+              required: ['amountInr'],
+              properties: {
+                amountInr: { type: 'number', description: 'Rupees, from 1 up to the remaining balance.' },
+                sendEmail: { type: 'boolean' },
+              },
+            }),
+          },
+          responses: { '201': { description: 'Payment link created. Any previous open link is cancelled.' } },
+        },
+      },
+      '/api/academic-payment-requests/{token}': {
+        get: {
+          tags: ['Academic', 'Payments'],
+          summary: 'Load a balance payment link',
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Locked amount and payment status' } },
+        },
+      },
+      '/api/academic-payment-requests/{token}/order': {
+        post: {
+          tags: ['Academic', 'Payments'],
+          summary: 'Create a Razorpay order for a balance payment link',
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '201': { description: 'Razorpay order for the stored amount' } },
         },
       },
       '/api/admin/academic-projects/{id}/invoice.pdf': {

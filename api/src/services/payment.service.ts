@@ -258,6 +258,7 @@ async function findReusableAcademicOrder(
   const cutoff = new Date(Date.now() - env.orderReuseTtlMinutes * 60 * 1000);
   return Order.findOne({
     academicProjectId,
+    purpose: 'college-advance',
     status: { $in: ['created', 'failed'] },
     amount,
     referralCode: referralCode,
@@ -652,7 +653,8 @@ async function sendPaymentEmails(orderId: string): Promise<void> {
   );
   if (!order) return;
 
-  const data = toEmailData(order);
+  const { enrichInvoiceData } = await import('./academic-payment-request.service.js');
+  const data = await enrichInvoiceData(order, toEmailData(order));
   const amount = formatMinorAmount(data.amount, data.currency);
 
   let attachment:
@@ -729,6 +731,12 @@ async function syncPaidOrderSideEffects(order: HydratedDocument<OrderDoc>): Prom
       await Order.updateOne({ _id: order._id }, { $set: { academicProjectId } });
       order.academicProjectId = academicProjectId as unknown as typeof order.academicProjectId;
     }
+  }
+
+  if (order.purpose === 'college-balance') {
+    const { syncAcademicBalancePaid } = await import('./academic-payment-request.service.js');
+    await syncAcademicBalancePaid(order);
+    return;
   }
 
   if (order.academicProjectId) {
@@ -844,7 +852,7 @@ export async function reconcileRecentCollegePayments(): Promise<void> {
   const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const unpaidOrders = await Order.find({
     status: { $ne: 'paid' },
-    purpose: 'college-advance',
+    purpose: { $in: ['college-advance', 'college-balance'] },
     createdAt: { $gte: cutoff },
     $or: [{ academicProjectId: { $ne: null } }, { academicCheckoutDraftId: { $ne: null } }],
   })
@@ -1049,7 +1057,8 @@ export async function getInvoicePdfForOrder(orderId: string): Promise<{ buffer: 
     throw new HttpError(404, 'Paid invoice not found.');
   }
 
-  const data = toEmailData(order);
+  const { enrichInvoiceData } = await import('./academic-payment-request.service.js');
+  const data = await enrichInvoiceData(order, toEmailData(order));
   const buffer = await buildInvoicePdf(data);
   if (!order.invoicePdfGeneratedAt) {
     await Order.updateOne({ _id: order._id }, { $set: { invoicePdfGeneratedAt: new Date() } });

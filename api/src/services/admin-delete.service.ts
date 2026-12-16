@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { isDatabaseReady } from '../config/db.js';
 import { AcademicCheckoutDraft } from '../models/AcademicCheckoutDraft.js';
+import { AcademicPaymentRequest } from '../models/AcademicPaymentRequest.js';
 import { AcademicProject } from '../models/AcademicProject.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Order } from '../models/Order.js';
@@ -114,6 +115,8 @@ export async function deleteAcademicProjectsAdmin(ids: string[]): Promise<{ dele
       ...(allRazorpayOrderIds.length ? [{ razorpayOrderId: { $in: allRazorpayOrderIds } }] : []),
     ],
   });
+
+  await AcademicPaymentRequest.deleteMany({ academicProjectId: { $in: projectIds } });
 
   await AcademicCheckoutDraft.deleteMany({
     $or: [

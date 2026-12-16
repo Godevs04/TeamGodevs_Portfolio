@@ -2,6 +2,22 @@ import { PAYMENT_PURPOSE_LABELS, type PaymentPurpose } from '../constants/catalo
 import { formatMinorAmount } from '../utils/pricing.js';
 import { SITE_EMAIL, SITE_URL, escapeHtml, firstName } from './layout.js';
 
+export type PaymentBalanceLine = {
+  label: string;
+  amountPaise: number;
+  receipt?: string | null;
+  paidAt?: string | null;
+};
+
+export type PaymentBalanceSummary = {
+  kind: 'installment' | 'consolidated';
+  packagePaise: number;
+  previouslyPaidPaise: number;
+  remainingPaise: number;
+  totalPaidPaise: number;
+  lines?: PaymentBalanceLine[];
+};
+
 export type PaymentEmailData = {
   orderId: string;
   paymentId: string;
@@ -17,6 +33,7 @@ export type PaymentEmailData = {
   customer: { name: string; email: string; phone: string; college?: string | null };
   notes?: string | null;
   paidAt: Date;
+  balance?: PaymentBalanceSummary | null;
 };
 
 const LOGO_URL = `${SITE_URL}/Logo_1.png`;
@@ -189,7 +206,74 @@ function lineItems(data: PaymentEmailData): string {
       </tr>
       <tr>
         <td colspan="2" style="padding:6px 0 0;font-family:${FONT};font-size:11px;color:#16a34a;text-align:right;font-weight:600;">
-          Status · Paid in full
+          Status · ${escapeHtml(receiptStatus(data))}
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+function receiptStatus(data: PaymentEmailData): string {
+  if (data.balance?.kind === 'consolidated' || (data.balance && data.balance.remainingPaise <= 0)) {
+    return 'Paid in full';
+  }
+  if (data.purpose === 'college-advance') return 'Advance paid';
+  if (data.purpose === 'college-balance') return 'Balance payment received';
+  return 'Paid in full';
+}
+
+function balanceBlock(data: PaymentEmailData): string {
+  const balance = data.balance;
+  if (!balance) return '';
+  const rows =
+    balance.kind === 'consolidated'
+      ? ([
+          ['Package total', balance.packagePaise],
+          ['Total paid', balance.totalPaidPaise],
+          ['Remaining', balance.remainingPaise],
+        ] as const)
+      : ([
+          ['Package total', balance.packagePaise],
+          ['Previously paid', balance.previouslyPaidPaise],
+          ['This payment', data.amount],
+          ['Total paid', balance.totalPaidPaise],
+          ['Remaining', balance.remainingPaise],
+        ] as const);
+
+  const history =
+    balance.kind === 'consolidated' && balance.lines?.length
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 0;border-collapse:collapse;">
+          <tr>
+            <td style="padding:0 0 8px;border-bottom:1px solid #e8e6e1;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#9ca3af;">Payments</td>
+            <td align="right" style="padding:0 0 8px;border-bottom:1px solid #e8e6e1;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#9ca3af;">Amount</td>
+          </tr>
+          ${balance.lines
+            .map(
+              (line) => `<tr>
+            <td style="padding:10px 0;border-bottom:1px solid #f3f1ec;font-family:${FONT};font-size:13px;color:#111827;">
+              ${escapeHtml(line.label)}${line.receipt ? `<br/><span style="color:#6b7280;font-size:12px;">${escapeHtml(line.receipt)}</span>` : ''}
+            </td>
+            <td align="right" style="padding:10px 0;border-bottom:1px solid #f3f1ec;font-family:${FONT};font-size:13px;font-weight:600;color:#111827;">${money(line.amountPaise, data.currency)}</td>
+          </tr>`
+            )
+            .join('')}
+        </table>`
+      : '';
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;background:#f7fbf9;border-radius:2px;">
+      <tr>
+        <td style="padding:16px 18px;">
+          <p style="margin:0 0 10px;font-family:${FONT};font-size:10px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#9ca3af;">Package balance</p>
+          ${rows
+            .map(
+              ([label, paise]) => `<p style="margin:0 0 6px;font-family:${FONT};font-size:13px;color:#374151;">
+                <span style="color:#6b7280;">${label}</span>
+                <span style="float:right;font-weight:600;color:#111827;">${money(paise, data.currency)}</span>
+              </p>`
+            )
+            .join('')}
+          ${history}
         </td>
       </tr>
     </table>
@@ -211,17 +295,22 @@ export function buildPaymentReceiptEmailHtml(data: PaymentEmailData): string {
     </p>
     ${metaBlock(data)}
     ${lineItems(data)}
+    ${balanceBlock(data)}
     ${notes}
     <p style="margin:28px 0 0;font-family:${FONT};font-size:13px;line-height:1.7;color:#6b7280;">
-      Our team will contact you within 24 hours on email or WhatsApp to confirm next steps.
+      ${
+        data.balance && data.balance.remainingPaise > 0
+          ? `Remaining balance ${escapeHtml(formatMinorAmount(data.balance.remainingPaise, data.currency))}. `
+          : ''
+      }Our team will contact you within 24 hours on email or WhatsApp to confirm next steps.
       Please keep this invoice for your records.
     </p>
   `;
 
   return invoiceShell({
     preheader: `Invoice ${data.receipt} · ${amount} paid — thank you, ${name}`,
-    title: 'Invoice',
-    eyebrow: 'Payment received',
+    title: data.balance?.kind === 'consolidated' ? 'Consolidated invoice' : 'Invoice',
+    eyebrow: data.balance?.kind === 'consolidated' ? 'Paid in full' : 'Payment received',
     body,
     footerNote: `Sent because a payment was completed on <a href="${SITE_URL}" style="color:#9ca3af;">teamgodevs.in</a>.`,
   });
@@ -241,6 +330,7 @@ export function buildPaymentTeamEmailHtml(data: PaymentEmailData): string {
     </p>
     ${metaBlock(data)}
     ${lineItems(data)}
+    ${balanceBlock(data)}
     ${notes}
   `;
 
@@ -252,3 +342,48 @@ export function buildPaymentTeamEmailHtml(data: PaymentEmailData): string {
     footerNote: 'Internal copy of the customer invoice.',
   });
 }
+
+export function buildBalancePaymentRequestEmailHtml(input: {
+  name: string;
+  projectTitle: string;
+  amountInr: number;
+  packageInr: number;
+  receivedInr: number;
+  remainingAfterInr: number;
+  payUrl: string;
+}): string {
+  const amount = formatMinorAmount(input.amountInr * 100, 'INR');
+  const body = `
+    <p style="margin:0 0 18px;font-family:${FONT};font-size:15px;line-height:1.7;color:#374151;">
+      Hi ${escapeHtml(firstName(input.name))}, a payment of <strong style="color:#111827;">${escapeHtml(amount)}</strong>
+      is requested for <strong style="color:#111827;">${escapeHtml(input.projectTitle)}</strong>.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#f7fbf9;">
+      <tr>
+        <td style="padding:16px 18px;font-family:${FONT};font-size:13px;line-height:1.8;color:#374151;">
+          Package total · <strong>${escapeHtml(formatMinorAmount(input.packageInr * 100, 'INR'))}</strong><br/>
+          Already paid · <strong>${escapeHtml(formatMinorAmount(input.receivedInr * 100, 'INR'))}</strong><br/>
+          This payment · <strong>${escapeHtml(amount)}</strong><br/>
+          Remaining after this payment · <strong>${escapeHtml(formatMinorAmount(input.remainingAfterInr * 100, 'INR'))}</strong>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 22px;">
+      <a href="${escapeHtml(input.payUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#047857;color:#ffffff;font-family:${FONT};font-size:14px;font-weight:700;text-decoration:none;">Pay ${escapeHtml(amount)}</a>
+    </p>
+    <p style="margin:0;font-family:${FONT};font-size:13px;line-height:1.7;color:#6b7280;">
+      This link is personal to your project. The amount is fixed and checkout opens with your registered email.
+      If the button does not work, copy this address:<br/>
+      <a href="${escapeHtml(input.payUrl)}" style="color:#16a34a;word-break:break-all;">${escapeHtml(input.payUrl)}</a>
+    </p>
+  `;
+
+  return invoiceShell({
+    preheader: `Payment request · ${amount} for ${input.projectTitle}`,
+    title: 'Payment request',
+    eyebrow: 'Balance due',
+    body,
+    footerNote: `Sent by TeamGoDevs for your college project on <a href="${SITE_URL}" style="color:#9ca3af;">teamgodevs.in</a>.`,
+  });
+}
+

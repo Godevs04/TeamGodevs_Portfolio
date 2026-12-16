@@ -23,6 +23,12 @@ const orderSchema = new Schema(
       default: null,
       index: true,
     },
+    academicPaymentRequestId: {
+      type: Schema.Types.ObjectId,
+      ref: 'AcademicPaymentRequest',
+      default: null,
+      index: true,
+    },
     /** Set once invoice PDF has been generated for email/download. */
     invoicePdfGeneratedAt: { type: Date, default: null },
     /** Final charge in the smallest currency unit (paise), after any referral discount. */

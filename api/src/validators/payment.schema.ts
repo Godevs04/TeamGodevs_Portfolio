@@ -102,6 +102,15 @@ export const createOrderSchema = z
       return;
     }
 
+    if (data.purpose === 'college-balance') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['purpose'],
+        message: 'Balance payments must use the payment link issued for this project.',
+      });
+      return;
+    }
+
     if (data.purpose === 'college-advance' || hasAcademic || hasDraft) {
       return;
     }

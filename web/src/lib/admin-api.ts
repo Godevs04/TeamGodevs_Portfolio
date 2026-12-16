@@ -352,3 +352,60 @@ export const bulkDeleteAdminAcademicProjects = (ids: string[]) =>
     method: 'POST',
     json: { ids },
   });
+
+export type AdminAcademicPaymentLink = {
+  id: string;
+  amount_inr: number;
+  status: string;
+  pay_url: string;
+  whatsapp_text: string;
+  created_at: string | null;
+  email_sent_at: string | null;
+};
+
+export type AdminAcademicPaymentHistoryItem = {
+  order_id: string;
+  razorpay_order_id: string;
+  receipt: string;
+  amount_inr: number;
+  purpose: string;
+  label: string;
+  paid_at: string | null;
+};
+
+export type AdminAcademicPaymentLedger = {
+  open: AdminAcademicPaymentLink | null;
+  payments: AdminAcademicPaymentHistoryItem[];
+  fully_paid: boolean;
+  package_inr: number;
+  received_inr: number;
+  balance_inr: number;
+};
+
+export const fetchAdminAcademicPaymentRequests = (id: string) =>
+  adminRequest<{ ok: true } & AdminAcademicPaymentLedger>(
+    `/api/admin/academic-projects/${encodeURIComponent(id)}/payment-requests`
+  );
+
+export const createAdminAcademicPaymentRequest = (
+  id: string,
+  payload: { amountInr: number; sendEmail: boolean }
+) =>
+  adminRequest<{ ok: true; request: AdminAcademicPaymentLink }>(
+    `/api/admin/academic-projects/${encodeURIComponent(id)}/payment-requests`,
+    { method: 'POST', json: payload }
+  );
+
+export const resendAdminAcademicPaymentRequest = (id: string, requestId: string) =>
+  adminRequest<{ ok: true; request: AdminAcademicPaymentLink }>(
+    `/api/admin/academic-projects/${encodeURIComponent(id)}/payment-requests/${encodeURIComponent(requestId)}/send`,
+    { method: 'POST' }
+  );
+
+export const downloadAdminAcademicOrderInvoice = (id: string, orderId: string) =>
+  adminRequest<Blob>(
+    `/api/admin/academic-projects/${encodeURIComponent(id)}/payments/${encodeURIComponent(orderId)}/invoice.pdf`
+  );
+
+export const downloadAdminAcademicConsolidatedInvoice = (id: string) =>
+  adminRequest<Blob>(`/api/admin/academic-projects/${encodeURIComponent(id)}/consolidated-invoice.pdf`);

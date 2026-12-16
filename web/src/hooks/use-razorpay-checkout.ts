@@ -49,6 +49,38 @@ export function useRazorpayCheckout() {
   }, []);
 
   const pay = useCallback(async (request: CreateOrderRequest, display: CheckoutDisplay) => {
+    await startCheckout(() => createPaymentOrder(request), request, display);
+  }, []);
+
+  const payWithOrder = useCallback(
+    async (
+      createOrder: () => Promise<Awaited<ReturnType<typeof createPaymentOrder>>>,
+      display: CheckoutDisplay,
+      reconcileOrder?: (orderId: string) => Promise<{
+        paid: boolean;
+        order_id: string;
+        payment_id: string | null;
+        receipt: string | null;
+        invoice_token: string | null;
+      }>
+    ) => {
+      await startCheckout(createOrder, {}, display, reconcileOrder);
+    },
+    []
+  );
+
+  const startCheckout = async (
+    createOrder: () => Promise<Awaited<ReturnType<typeof createPaymentOrder>>>,
+    request: Partial<CreateOrderRequest>,
+    display: CheckoutDisplay,
+    reconcileOrder?: (orderId: string) => Promise<{
+      paid: boolean;
+      order_id: string;
+      payment_id: string | null;
+      receipt: string | null;
+      invoice_token: string | null;
+    }>
+  ) => {
     setError(null);
     setResult(null);
     setStatus('creating');
@@ -62,7 +94,7 @@ export function useRazorpayCheckout() {
 
     let order: Awaited<ReturnType<typeof createPaymentOrder>>;
     try {
-      order = await createPaymentOrder(request);
+      order = await createOrder();
     } catch (err) {
       setStatus('failed');
       setError(errorMessage(err, 'Unable to start the payment. Please try again.'));
@@ -93,6 +125,21 @@ export function useRazorpayCheckout() {
     };
 
     const tryReconcile = async () => {
+      if (reconcileOrder) {
+        try {
+          const recovered = await reconcileOrder(order.order_id);
+          if (!recovered.paid || !recovered.payment_id) return false;
+          applyPaidResult({
+            orderId: recovered.order_id,
+            paymentId: recovered.payment_id,
+            receipt: recovered.receipt ?? order.receipt,
+            invoiceToken: recovered.invoice_token,
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      }
       if (!request.checkoutKey || (!request.academicCheckoutDraftId && !request.academicProjectId)) {
         return false;
       }
@@ -192,13 +239,14 @@ export function useRazorpayCheckout() {
 
     setStatus('awaiting');
     instance.open();
-  }, []);
+  };
 
   return {
     status,
     error,
     result,
     pay,
+    payWithOrder,
     reset,
     isBusy: status === 'creating' || status === 'awaiting' || status === 'verifying',
   };

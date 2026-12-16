@@ -21,6 +21,7 @@ import NotFound from "./pages/NotFound";
 const StudentProjects = lazy(() => import("./pages/StudentProjects"));
 const CollegeIntake = lazy(() => import("./pages/CollegeIntake"));
 const Payment = lazy(() => import("./pages/Payment"));
+const BalancePayment = lazy(() => import("./pages/BalancePayment"));
 const Enroll = lazy(() => import("./pages/Enroll"));
 const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
 const AdminShell = lazy(() => import("./pages/admin/AdminShell"));
@@ -77,6 +78,14 @@ const App = () => (
                 element={
                   <Suspense fallback={<div className="min-h-screen bg-background" />}>
                     <Payment />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/pay/balance/:token"
+                element={
+                  <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                    <BalancePayment />
                   </Suspense>
                 }
               />
