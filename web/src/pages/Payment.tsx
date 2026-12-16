@@ -430,7 +430,15 @@ const Payment = () => {
               },
             }
           : enrollmentId && checkoutKey
-            ? { enrollmentId, checkoutKey }
+            ? {
+                enrollmentId,
+                checkoutKey,
+                customer: {
+                  name: form.name.trim(),
+                  email: form.email.trim(),
+                  phone: form.phone.trim(),
+                },
+              }
             : {
                 item: project
                   ? { id: project.id, name: project.title, code: project.code, tier: project.tier }

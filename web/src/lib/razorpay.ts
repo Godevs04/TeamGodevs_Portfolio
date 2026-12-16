@@ -28,6 +28,7 @@ export type RazorpayOptions = {
   description?: string;
   image?: string;
   prefill?: { name?: string; email?: string; contact?: string };
+  readonly?: { name?: boolean; email?: boolean; contact?: boolean };
   notes?: Record<string, string>;
   theme?: { color?: string };
   retry?: { enabled: boolean; max_count?: number };
@@ -45,6 +46,25 @@ declare global {
   interface Window {
     Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
   }
+}
+
+export function razorpayContact(phone: string | undefined): string {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
+  if ((phone ?? '').trim().startsWith('+') && digits) return `+${digits}`;
+  return digits;
+}
+
+export function razorpayPrefill(customer?: { name?: string; email?: string; phone?: string } | null) {
+  const name = customer?.name?.trim() ?? '';
+  const email = customer?.email?.trim() ?? '';
+  const contact = razorpayContact(customer?.phone);
+  return {
+    ...(name ? { name } : {}),
+    ...(email ? { email } : {}),
+    ...(contact ? { contact } : {}),
+  };
 }
 
 let scriptPromise: Promise<boolean> | null = null;

@@ -569,8 +569,8 @@ const AdminAcademicProjects = () => {
       {detail && (
         <div className="fixed inset-0 z-50 flex justify-end bg-emerald-950/25 backdrop-blur-[3px]">
           <button type="button" className="flex-1" aria-label="Close" onClick={closeDetail} />
-          <aside className="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-emerald-900/10 bg-white shadow-2xl">
-            <div className="relative overflow-hidden border-b border-emerald-900/10 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 py-6 text-white">
+          <aside className="flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-emerald-900/10 bg-white shadow-2xl">
+            <div className="relative shrink-0 overflow-hidden border-b border-emerald-900/10 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 py-6 text-white">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <Avatar name={detail.student.name} />
@@ -578,7 +578,7 @@ const AdminAcademicProjects = () => {
                     <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-100/80">
                       Academic project
                     </p>
-                    <h2 className="mt-1 text-xl font-semibold tracking-tight">{detail.student.name}</h2>
+                    <h2 className="mt-1 text-xl font-semibold tracking-tight text-white">{detail.student.name}</h2>
                     <p className="mt-1 text-sm text-emerald-50/80">{detail.project.title}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <StatusBadge status={detail.status} />
@@ -596,7 +596,7 @@ const AdminAcademicProjects = () => {
               </div>
             </div>
 
-            <div className="space-y-5 px-5 py-5 text-sm">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm">
               <section className="grid gap-2 rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
                   Contact

@@ -851,6 +851,14 @@ export function buildOpenApiDocument(serverUrl: string) {
             enrollment_id: { type: ['string', 'null'] },
             academic_project_id: { type: ['string', 'null'] },
             reused: { type: 'boolean', description: 'True when an unpaid order within TTL was reused.' },
+            customer: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                email: { type: 'string' },
+                phone: { type: 'string' },
+              },
+            },
           },
         },
         VerifyPaymentRequest: {

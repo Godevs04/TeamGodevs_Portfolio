@@ -39,6 +39,7 @@ export type CreateOrderResponse = {
   academic_project_id?: string | null;
   academic_checkout_draft_id?: string | null;
   reused: boolean;
+  customer?: PaymentCustomer;
 };
 
 export type VerifyPaymentResponse = {

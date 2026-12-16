@@ -68,7 +68,20 @@ export type CreateOrderResult = {
   academic_project_id: string | null;
   academic_checkout_draft_id: string | null;
   reused: boolean;
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+  };
 };
+
+function publicCheckoutCustomer(customer: { name?: string | null; email?: string | null; phone?: string | null } | null | undefined) {
+  return {
+    name: customer?.name?.trim() ?? '',
+    email: customer?.email?.trim().toLowerCase() ?? '',
+    phone: customer?.phone?.trim() ?? '',
+  };
+}
 
 type ResolvedItem = {
   amount: number;
@@ -405,6 +418,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         academic_project_id: null,
         academic_checkout_draft_id: null,
         reused: true,
+        customer: publicCheckoutCustomer(reusable.customer ?? customer),
       };
     }
   }
@@ -435,6 +449,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         academic_project_id: academicProjectId,
         academic_checkout_draft_id: null,
         reused: true,
+        customer: publicCheckoutCustomer(reusable.customer ?? customer),
       };
     }
   }
@@ -461,6 +476,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         academic_project_id: null,
         academic_checkout_draft_id: academicCheckoutDraftId,
         reused: true,
+        customer: publicCheckoutCustomer(reusable.customer ?? customer),
       };
     }
   }
@@ -581,6 +597,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     academic_project_id: academicProjectId,
     academic_checkout_draft_id: academicCheckoutDraftId,
     reused: false,
+    customer: publicCheckoutCustomer(customer),
   };
 }
 

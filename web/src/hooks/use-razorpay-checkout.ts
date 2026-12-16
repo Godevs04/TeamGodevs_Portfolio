@@ -7,7 +7,7 @@ import {
   verifyPayment,
   type CreateOrderRequest,
 } from '@/lib/payment-api';
-import { RAZORPAY_KEY_ID, loadRazorpayCheckout } from '@/lib/razorpay';
+import { RAZORPAY_KEY_ID, loadRazorpayCheckout, razorpayPrefill } from '@/lib/razorpay';
 
 export type CheckoutStatus =
   | 'idle'
@@ -117,6 +117,14 @@ export function useRazorpayCheckout() {
       }
     };
 
+    const checkoutCustomer = order.customer ?? request.customer;
+    const prefill = razorpayPrefill(checkoutCustomer);
+    if (!prefill.email) {
+      setStatus('failed');
+      setError('Student email is missing, so checkout cannot start. Refresh and try again.');
+      return;
+    }
+
     const instance = new window.Razorpay({
       key: RAZORPAY_KEY_ID || order.key_id,
       amount: order.amount,
@@ -125,12 +133,18 @@ export function useRazorpayCheckout() {
       name: 'TeamGoDevs',
       description: display.description.slice(0, 255),
       image: `${window.location.origin}/Logo_1.png`,
-      prefill: {
-        name: request.customer?.name ?? '',
-        email: request.customer?.email ?? '',
-        contact: request.customer?.phone ?? '',
+      prefill,
+      readonly: {
+        name: Boolean(prefill.name),
+        email: Boolean(prefill.email),
+        contact: Boolean(prefill.contact),
       },
-      notes: { receipt: order.receipt },
+      notes: {
+        receipt: order.receipt,
+        customer_name: prefill.name ?? '',
+        customer_email: prefill.email ?? '',
+        customer_phone: prefill.contact ?? '',
+      },
       theme: { color: '#10b981' },
       retry: { enabled: true, max_count: 3 },
       modal: {
