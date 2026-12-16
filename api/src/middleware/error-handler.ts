@@ -25,6 +25,11 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
+  if (error && typeof error === 'object' && 'name' in error && error.name === 'ValidationError') {
+    res.status(400).json({ ok: false, message: 'Invalid form data.' });
+    return;
+  }
+
   // body-parser errors (malformed JSON, payload too large)
   if (typeof error?.status === 'number' && error.status < 500 && typeof error?.type === 'string') {
     res.status(error.status).json({ ok: false, message: 'Invalid request body.' });

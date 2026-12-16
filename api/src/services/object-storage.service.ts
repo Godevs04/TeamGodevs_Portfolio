@@ -7,13 +7,15 @@ import { env } from '../config/env.js';
 import { HttpError } from '../utils/http-error.js';
 
 export type StoredObjectRef = {
-  provider: 'cloudinary' | 'local';
+  provider: 'cloudinary' | 'local' | 'mongo';
   key: string;
   filename: string;
   contentType: string;
   size: number;
   /** Cloudinary secure delivery URL (when provider is cloudinary). */
   url?: string | null;
+  /** Present when the PDF is kept in Mongo as a fallback. */
+  buffer?: Buffer;
 };
 
 let cloudinaryReady = false;
@@ -62,6 +64,62 @@ export function isObjectStorageReady(): boolean {
   return isCloudinaryConfigured() || !env.isProduction;
 }
 
+function cloudinaryErrorMessage(error: unknown): string {
+  if (!error) return 'Cloudinary upload failed';
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'object' && error && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message;
+  }
+  return 'Cloudinary upload failed';
+}
+
+function mongoFallback(params: {
+  filename: string;
+  contentType: string;
+  buffer: Buffer;
+}): StoredObjectRef {
+  return {
+    provider: 'mongo',
+    key: `mongo:${randomUUID()}`,
+    filename: params.filename,
+    contentType: params.contentType,
+    size: params.buffer.length,
+    buffer: params.buffer,
+  };
+}
+
+async function uploadAbstractToCloudinary(params: {
+  filename: string;
+  buffer: Buffer;
+}): Promise<{ public_id: string; secure_url: string; bytes?: number }> {
+  ensureCloudinary();
+  const publicId = buildCloudinaryPublicId(params.filename);
+
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: 'raw',
+        public_id: publicId,
+        overwrite: false,
+        type: 'upload',
+      },
+      (error, uploadResult) => {
+        if (error || !uploadResult) {
+          reject(error ?? new Error('Cloudinary upload failed'));
+          return;
+        }
+        resolve({
+          public_id: uploadResult.public_id,
+          secure_url: uploadResult.secure_url,
+          bytes: uploadResult.bytes,
+        });
+      }
+    );
+    Readable.from(params.buffer).pipe(stream);
+  });
+}
+
 export async function putAbstractObject(params: {
   filename: string;
   contentType: string;
@@ -71,51 +129,29 @@ export async function putAbstractObject(params: {
   const contentType = params.contentType || 'application/pdf';
 
   if (isCloudinaryConfigured()) {
-    ensureCloudinary();
-    const publicId = buildCloudinaryPublicId(filename);
-
-    const result = await new Promise<{
-      public_id: string;
-      secure_url: string;
-      bytes?: number;
-    }>((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        {
-          resource_type: 'raw',
-          public_id: publicId,
-          overwrite: false,
-          type: 'upload',
-        },
-        (error, uploadResult) => {
-          if (error || !uploadResult) {
-            reject(error ?? new Error('Cloudinary upload failed'));
-            return;
-          }
-          resolve({
-            public_id: uploadResult.public_id,
-            secure_url: uploadResult.secure_url,
-            bytes: uploadResult.bytes,
-          });
-        }
-      );
-      Readable.from(params.buffer).pipe(stream);
-    });
-
-    return {
-      provider: 'cloudinary',
-      key: result.public_id,
-      filename,
-      contentType,
-      size: result.bytes ?? params.buffer.length,
-      url: result.secure_url,
-    };
+    try {
+      const result = await uploadAbstractToCloudinary({
+        filename,
+        buffer: params.buffer,
+      });
+      return {
+        provider: 'cloudinary',
+        key: result.public_id,
+        filename,
+        contentType,
+        size: result.bytes ?? params.buffer.length,
+        url: result.secure_url,
+      };
+    } catch (error) {
+      // A Cloudinary outage or bad Render credentials must not block the ₹1,000 advance.
+      console.error('Cloudinary abstract upload failed; storing PDF in Mongo instead:', cloudinaryErrorMessage(error));
+      return mongoFallback({ filename, contentType, buffer: params.buffer });
+    }
   }
 
   if (env.isProduction) {
-    throw new HttpError(
-      503,
-      'Abstract uploads require Cloudinary. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.'
-    );
+    console.warn('Cloudinary is not configured; storing academic abstract PDF in Mongo.');
+    return mongoFallback({ filename, contentType, buffer: params.buffer });
   }
 
   const key = buildLocalKey(filename);
@@ -137,6 +173,10 @@ export async function getAbstractObject(ref: {
   url?: string | null;
 }): Promise<Buffer> {
   if (!ref.key && !ref.url) {
+    throw new HttpError(404, 'Abstract file is missing.');
+  }
+
+  if (ref.provider === 'mongo') {
     throw new HttpError(404, 'Abstract file is missing.');
   }
 

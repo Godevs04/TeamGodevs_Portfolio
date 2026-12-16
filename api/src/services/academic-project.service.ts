@@ -319,14 +319,16 @@ export async function createAcademicProject(
       contentType: 'application/pdf',
       buffer: abstractFile.buffer,
     });
+    const keepInMongo = stored.provider === 'mongo';
     abstractMeta = {
       filename: stored.filename.slice(0, 180),
       contentType: stored.contentType,
       size: stored.size,
-      storageKey: stored.key,
+      // Mongo fallback is read from `data`; a storage key would skip that path.
+      storageKey: keepInMongo ? null : stored.key,
       storageProvider: stored.provider,
-      storageUrl: stored.url ?? null,
-      data: null,
+      storageUrl: keepInMongo ? null : stored.url ?? null,
+      data: keepInMongo ? stored.buffer ?? abstractFile.buffer : null,
     };
   }
 
@@ -610,14 +612,14 @@ export async function getAcademicAbstract(
   const meta = doc.abstractFile;
   let buffer: Buffer | null = null;
 
-  if (meta.storageKey || meta.storageUrl) {
+  if (meta.data) {
+    buffer = Buffer.from(meta.data.buffer ?? meta.data);
+  } else if (meta.storageKey || meta.storageUrl) {
     buffer = await getAbstractObject({
       provider: meta.storageProvider,
       key: meta.storageKey,
       url: meta.storageUrl,
     });
-  } else if (meta.data) {
-    buffer = Buffer.from(meta.data.buffer ?? meta.data);
   }
 
   if (!buffer) throw new HttpError(404, 'No abstract PDF uploaded for this project.');
