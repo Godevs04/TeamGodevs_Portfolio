@@ -4,30 +4,30 @@ export const statusTone = (status: string) => {
   switch (status) {
     case 'paid':
     case 'closed':
-      return 'bg-emerald-100 text-emerald-800 ring-emerald-200';
+      return 'bg-emerald-50 text-emerald-800 ring-emerald-200';
     case 'in_delivery':
     case 'in_progress':
     case 'first_review':
     case 'second_review':
-      return 'bg-sky-100 text-sky-800 ring-sky-200';
+      return 'bg-sky-50 text-sky-800 ring-sky-200';
     case 'delivered':
     case 'viva':
-      return 'bg-teal-100 text-teal-800 ring-teal-200';
+      return 'bg-teal-50 text-teal-800 ring-teal-200';
     case 'awaiting_payment':
     case 'awaiting_advance':
     case 'new':
     case 'topic_locked':
-      return 'bg-amber-100 text-amber-900 ring-amber-200';
+      return 'bg-amber-50 text-amber-900 ring-amber-200';
     case 'on_hold':
-      return 'bg-orange-100 text-orange-900 ring-orange-200';
+      return 'bg-orange-50 text-orange-900 ring-orange-200';
     case 'cancelled':
-      return 'bg-rose-100 text-rose-800 ring-rose-200';
+      return 'bg-rose-50 text-rose-800 ring-rose-200';
     case 'unpaid':
       return 'bg-rose-50 text-rose-800 ring-rose-200';
     case 'partial':
       return 'bg-amber-50 text-amber-900 ring-amber-200';
     default:
-      return 'bg-slate-100 text-slate-700 ring-slate-200';
+      return 'bg-slate-50 text-slate-700 ring-slate-200';
   }
 };
 

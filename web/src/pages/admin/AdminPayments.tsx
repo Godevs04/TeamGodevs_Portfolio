@@ -222,7 +222,7 @@ const AdminPayments = () => {
             <Button
               type="button"
               variant="outline"
-              className="rounded-xl border-emerald-900/10 bg-white"
+              className="rounded-lg border-slate-200 bg-white"
               onClick={() => void load()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -230,7 +230,7 @@ const AdminPayments = () => {
             </Button>
             <Button
               type="button"
-              className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+              className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
               onClick={() => {
                 void Promise.all([
                   exportAdminEnrollmentsCsv({ q: q.trim() || undefined, status: 'paid' }),
@@ -260,31 +260,31 @@ const AdminPayments = () => {
 
       <div className="grid gap-3 sm:grid-cols-3">
         <AdminPanel className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
             Paid records
           </p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-emerald-950">{totals.count}</p>
-          <p className="mt-1 text-xs text-emerald-900/45">
+          <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900">{totals.count}</p>
+          <p className="mt-1 text-xs text-slate-500">
             {totals.enrollCount} catalog · {totals.academicCount} academic
           </p>
         </AdminPanel>
         <AdminPanel className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
             Collected (filtered)
           </p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-emerald-950">
+          <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900">
             {formatINR(totals.revenueInr)}
           </p>
         </AdminPanel>
         <AdminPanel className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
             Quick links
           </p>
           <div className="mt-3 flex flex-col gap-1.5 text-sm">
             <Link to={`${ADMIN_PATH}/students`} className="font-semibold text-emerald-700 hover:underline">
               Catalog students →
             </Link>
-            <Link to={`${ADMIN_PATH}/academic`} className="font-semibold text-teal-700 hover:underline">
+            <Link to={`${ADMIN_PATH}/academic`} className="font-semibold text-emerald-700 hover:underline">
               Academic projects →
             </Link>
           </div>
@@ -295,7 +295,7 @@ const AdminPayments = () => {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search receipt, name, email, project…"
-        className="h-11 max-w-lg rounded-xl border-emerald-900/10 bg-white"
+        className="h-11 max-w-lg rounded-lg border-slate-200 bg-white"
       />
 
       <AdminBulkDeleteBar
@@ -308,78 +308,78 @@ const AdminPayments = () => {
 
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
+          <table className="admin-table min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
               <tr>
-                <th className="px-4 py-3 font-semibold">
+                <th className="px-4 py-2.5 font-semibold">
                   <AdminSelectCheckbox
                     checked={selection.allSelected}
                     onCheckedChange={selection.toggleAll}
                     label="Select all payment records"
                   />
                 </th>
-                <th className="px-4 py-3 font-semibold">Student</th>
-                <th className="px-4 py-3 font-semibold">Source</th>
-                <th className="px-4 py-3 font-semibold">Receipt</th>
-                <th className="px-4 py-3 font-semibold">Amount</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Paid</th>
-                <th className="px-4 py-3 font-semibold">Actions</th>
+                <th className="px-4 py-2.5 font-semibold">Student</th>
+                <th className="px-4 py-2.5 font-semibold">Source</th>
+                <th className="px-4 py-2.5 font-semibold">Receipt</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Amount</th>
+                <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5 font-semibold">Paid</th>
+                <th className="px-4 py-2.5 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     Loading payments…
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     No paid records yet.
                   </td>
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={`${row.kind}-${row.id}`} className="border-t border-emerald-900/5">
-                    <td className="px-4 py-3">
+                  <tr key={`${row.kind}-${row.id}`} className="border-t border-slate-100 hover:bg-slate-50">
+                    <td className="px-4 py-2.5">
                       <AdminSelectCheckbox
                         checked={selection.selectedSet.has(paymentRowKey(row))}
                         onCheckedChange={() => selection.toggle(paymentRowKey(row))}
                         label={`Select ${row.name}`}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <div className="flex items-center gap-3">
                         <Avatar name={row.name} />
                         <div>
-                          <p className="font-semibold text-emerald-950">{row.name}</p>
-                          <p className="text-xs text-emerald-900/45">{row.subtitle}</p>
+                          <p className="font-semibold text-slate-900">{row.name}</p>
+                          <p className="text-xs text-slate-500">{row.subtitle}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                           row.kind === 'academic'
-                            ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-900/10'
-                            : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-900/10'
+                            ? 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'
+                            : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'
                         }`}
                       >
                         {row.kind === 'academic' ? 'Academic' : 'Catalog'}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-emerald-900">{row.receipt ?? '—'}</span>
+                        <span className="font-mono text-xs text-slate-700">{row.receipt ?? '—'}</span>
                         {row.receipt ? <CopyButton value={row.receipt} label="ID" /> : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-medium tabular-nums">
+                    <td className="px-4 py-2.5 text-right font-medium tabular-nums">
                       {row.amountInr != null ? formatINR(row.amountInr) : '—'}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <div className="flex flex-wrap gap-1.5">
                         <StatusBadge status={row.status} />
                         {row.kind === 'academic' ? (
@@ -387,8 +387,8 @@ const AdminPayments = () => {
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-emerald-900/55">{formatWhen(row.paidAt)}</td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{formatWhen(row.paidAt)}</td>
+                    <td className="px-4 py-2.5">
                       <div className="flex flex-wrap gap-1.5">
                         <Button
                           type="button"

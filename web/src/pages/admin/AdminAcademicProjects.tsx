@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -40,6 +39,8 @@ import {
 } from '@/lib/admin-api';
 import { cn } from '@/lib/utils';
 import {
+  AdminDrawer,
+  AdminDrawerHeader,
   AdminPageHeader,
   AdminPanel,
   Avatar,
@@ -410,7 +411,7 @@ const AdminAcademicProjects = () => {
             <Button
               type="button"
               variant="outline"
-              className="rounded-xl border-emerald-900/10 bg-white"
+              className="rounded-lg border-slate-200 bg-white"
               onClick={() => void load()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -418,7 +419,7 @@ const AdminAcademicProjects = () => {
             </Button>
             <Button
               type="button"
-              className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+              className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
               onClick={() => {
                 void exportAdminAcademicProjectsCsv({
                   q: q.trim() || undefined,
@@ -450,7 +451,7 @@ const AdminAcademicProjects = () => {
         <AdminPanel className="p-4">
           <div className="mb-3 flex items-center gap-2">
             <CalendarClock className="h-4 w-4 text-emerald-700" aria-hidden />
-            <p className="text-sm font-semibold text-emerald-950">Upcoming in 14 days</p>
+            <p className="text-sm font-semibold text-slate-900">Upcoming in 14 days</p>
           </div>
           <div className="flex gap-3 overflow-x-auto pb-1">
             {upcoming.map((item) => (
@@ -458,11 +459,11 @@ const AdminAcademicProjects = () => {
                 key={`upcoming-${item.id}`}
                 type="button"
                 onClick={() => openDetail(item.id)}
-                className="min-w-[16rem] shrink-0 rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] px-3.5 py-3 text-left transition hover:border-emerald-700/30 hover:bg-emerald-50"
+                className="min-w-[16rem] shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50"
               >
-                <p className="truncate text-sm font-semibold text-emerald-950">{item.student.name}</p>
-                <p className="mt-0.5 truncate text-xs text-emerald-900/55">{item.project.title}</p>
-                <p className="mt-2 text-xs font-medium text-emerald-800">
+                <p className="truncate text-sm font-semibold text-slate-900">{item.student.name}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">{item.project.title}</p>
+                <p className="mt-2 text-xs font-medium text-slate-700">
                   {item.next_milestone_label ?? 'Review'} · {formatWhen(item.next_milestone_at)}
                 </p>
               </button>
@@ -475,14 +476,14 @@ const AdminAcademicProjects = () => {
         <div className="flex flex-col gap-3">
           <div className="relative min-w-0 flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-900/35"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden
             />
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search name, register no, college, title, guide…"
-              className="h-11 rounded-xl border-emerald-900/10 bg-[#f7fbf9] pl-10"
+              className="h-11 rounded-lg border-slate-200 bg-slate-50 pl-10"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -494,8 +495,8 @@ const AdminAcademicProjects = () => {
                 className={cn(
                   'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition',
                   status === option
-                    ? 'bg-emerald-700 text-white shadow-sm'
-                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    ? 'bg-emerald-700 text-white '
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 )}
               >
                 {option === 'all' ? 'All status' : statusLabel(option)}
@@ -511,8 +512,8 @@ const AdminAcademicProjects = () => {
                 className={cn(
                   'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition',
                   payment === option
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'bg-teal-50 text-teal-900 hover:bg-teal-100'
+                    ? 'bg-emerald-700 text-white '
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 )}
               >
                 {option === 'all' ? 'All payment' : statusLabel(option)}
@@ -532,35 +533,35 @@ const AdminAcademicProjects = () => {
 
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
+          <table className="admin-table min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
               <tr>
-                <th className="px-4 py-3 font-semibold">
+                <th className="px-4 py-2.5 font-semibold">
                   <AdminSelectCheckbox
                     checked={selection.allSelected}
                     onCheckedChange={selection.toggleAll}
                     label="Select all academic projects"
                   />
                 </th>
-                <th className="px-4 py-3 font-semibold">Student</th>
-                <th className="px-4 py-3 font-semibold">Project</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Payment</th>
-                <th className="px-4 py-3 font-semibold">Next date</th>
-                <th className="px-4 py-3 font-semibold">Created</th>
-                <th className="px-4 py-3 font-semibold">Actions</th>
+                <th className="px-4 py-2.5 font-semibold">Student</th>
+                <th className="px-4 py-2.5 font-semibold">Project</th>
+                <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5 font-semibold">Payment</th>
+                <th className="px-4 py-2.5 font-semibold">Next date</th>
+                <th className="px-4 py-2.5 font-semibold">Created</th>
+                <th className="px-4 py-2.5 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     Loading academic projects…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     No academic projects match this filter.
                   </td>
                 </tr>
@@ -568,48 +569,48 @@ const AdminAcademicProjects = () => {
                 items.map((item) => (
                   <tr
                     key={item.id}
-                    className="cursor-pointer border-t border-emerald-900/5 transition hover:bg-emerald-50/60"
+                    className="cursor-pointer border-t border-slate-100 transition hover:bg-slate-50"
                     onClick={() => openDetail(item.id)}
                   >
-                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                    <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
                       <AdminSelectCheckbox
                         checked={selection.selectedSet.has(item.id)}
                         onCheckedChange={() => selection.toggle(item.id)}
                         label={`Select ${item.student.name}`}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <div className="flex items-center gap-3">
                         <Avatar name={item.student.name} />
                         <div>
-                          <p className="font-semibold text-emerald-950">{item.student.name}</p>
-                          <p className="text-xs text-emerald-900/45">
+                          <p className="font-semibold text-slate-900">{item.student.name}</p>
+                          <p className="text-xs text-slate-500">
                             {item.student.register_number} · {item.student.college}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="max-w-[14rem] truncate font-medium text-emerald-950">
+                    <td className="px-4 py-2.5">
+                      <p className="max-w-[14rem] truncate font-medium text-slate-900">
                         {item.project.title}
                       </p>
-                      <p className="text-xs text-emerald-900/45">Guide · {item.project.guide_name}</p>
+                      <p className="text-xs text-slate-500">Guide · {item.project.guide_name}</p>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <StatusBadge status={item.status} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <StatusBadge status={item.payment.payment_status} />
-                      <p className="mt-1 text-xs tabular-nums text-emerald-900/50">
+                      <p className="mt-1 text-xs tabular-nums text-slate-500">
                         {item.payment.amount_agreed_inr != null
                           ? `${formatINR(item.payment.amount_received_inr)} / ${formatINR(item.payment.amount_agreed_inr)}`
                           : formatINR(item.payment.amount_received_inr)}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-emerald-900/60">
+                    <td className="px-4 py-2.5 text-slate-600">
                       {item.next_milestone_at ? (
                         <>
-                          <p className="text-xs font-medium text-emerald-800">
+                          <p className="text-xs font-medium text-slate-700">
                             {item.next_milestone_label}
                           </p>
                           <p>{formatWhen(item.next_milestone_at)}</p>
@@ -618,8 +619,8 @@ const AdminAcademicProjects = () => {
                         '—'
                       )}
                     </td>
-                    <td className="px-4 py-3 text-emerald-900/50">{formatWhen(item.created_at)}</td>
-                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{formatWhen(item.created_at)}</td>
+                    <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
                       <AdminRowDeleteButton
                         disabled={deleting}
                         onClick={() => setPendingDeleteIds([item.id])}
@@ -633,45 +634,31 @@ const AdminAcademicProjects = () => {
         </div>
       </AdminPanel>
 
-      {detail && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-emerald-950/25 backdrop-blur-[3px]">
-          <button type="button" className="flex-1" aria-label="Close" onClick={closeDetail} />
-          <aside className="flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-emerald-900/10 bg-white shadow-2xl">
-            <div className="relative shrink-0 overflow-hidden border-b border-emerald-900/10 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 py-6 text-white">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <Avatar name={detail.student.name} />
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-100/80">
-                      Academic project
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold tracking-tight text-white">{detail.student.name}</h2>
-                    <p className="mt-1 text-sm text-emerald-50/80">{detail.project.title}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <StatusBadge status={detail.status} />
-                      <StatusBadge status={detail.payment.payment_status} />
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
-                  onClick={closeDetail}
-                >
-                  <X className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
-            </div>
+      <AdminDrawer open={Boolean(detail)} onClose={closeDetail}>
+        {detail ? (
+          <>
+            <AdminDrawerHeader
+              eyebrow="Academic project"
+              title={detail.student.name}
+              subtitle={detail.project.title}
+              badges={
+                <>
+                  <StatusBadge status={detail.status} />
+                  <StatusBadge status={detail.payment.payment_status} />
+                </>
+              }
+              onClose={closeDetail}
+            />
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm">
-              <section className="grid gap-2 rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+              <section className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Contact
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`mailto:${detail.student.email}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-900/10"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden />
                     {detail.student.email}
@@ -681,14 +668,14 @@ const AdminAcademicProjects = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`tel:${detail.student.phone}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-900/10"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
                   >
                     <Phone className="h-3.5 w-3.5" aria-hidden />
                     {detail.student.phone}
                   </a>
                   <CopyButton value={detail.student.phone} label="Phone" />
                 </div>
-                <p className="text-emerald-900/65">
+                <p className="text-slate-600">
                   {[
                     detail.student.register_number,
                     detail.student.college,
@@ -701,32 +688,32 @@ const AdminAcademicProjects = () => {
               </section>
 
               <section className="space-y-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Project
                 </p>
                 <div className="grid gap-2">
                   <div>
-                    <Label className="text-xs text-emerald-900/55">Title</Label>
+                    <Label className="text-xs text-slate-500">Title</Label>
                     <Input
                       value={form.projectTitle}
                       onChange={(e) => setForm((prev) => ({ ...prev, projectTitle: e.target.value }))}
-                      className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                      className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs text-emerald-900/55">Guide</Label>
+                    <Label className="text-xs text-slate-500">Guide</Label>
                     <Input
                       value={form.guideName}
                       onChange={(e) => setForm((prev) => ({ ...prev, guideName: e.target.value }))}
-                      className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                      className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs text-emerald-900/55">Tech stack</Label>
+                    <Label className="text-xs text-slate-500">Tech stack</Label>
                     <Input
                       value={form.techStack}
                       onChange={(e) => setForm((prev) => ({ ...prev, techStack: e.target.value }))}
-                      className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                      className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                     />
                   </div>
                 </div>
@@ -738,26 +725,26 @@ const AdminAcademicProjects = () => {
                       ['guideAuthorized', 'Guide authorized'],
                     ] as const
                   ).map(([key, label]) => (
-                    <label key={key} className="inline-flex items-center gap-2 text-xs font-medium text-emerald-900/75">
+                    <label key={key} className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
                       <input
                         type="checkbox"
                         checked={form[key]}
                         onChange={(e) => setForm((prev) => ({ ...prev, [key]: e.target.checked }))}
-                        className="h-4 w-4 rounded border-emerald-900/20 text-emerald-700"
+                        className="h-4 w-4 rounded border-slate-300 text-emerald-700"
                       />
                       {label}
                     </label>
                   ))}
                 </div>
                 {detail.notes ? (
-                  <p className="whitespace-pre-wrap rounded-xl border border-emerald-900/8 px-3 py-2 text-emerald-900/70">
+                  <p className="whitespace-pre-wrap rounded-lg border border-slate-200 px-3 py-2 text-slate-600">
                     {detail.notes}
                   </p>
                 ) : null}
               </section>
 
               <section className="space-y-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Review dates
                 </p>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -769,12 +756,12 @@ const AdminAcademicProjects = () => {
                     ] as const
                   ).map(([key, label]) => (
                     <div key={key}>
-                      <Label className="text-xs text-emerald-900/55">{label}</Label>
+                      <Label className="text-xs text-slate-500">{label}</Label>
                       <Input
                         type="date"
                         value={form[key]}
                         onChange={(e) => setForm((prev) => ({ ...prev, [key]: e.target.value }))}
-                        className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                        className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                       />
                     </div>
                   ))}
@@ -782,47 +769,47 @@ const AdminAcademicProjects = () => {
               </section>
 
               <section className="space-y-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Payment
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
-                    <Label className="text-xs text-emerald-900/55">Package total (₹)</Label>
+                    <Label className="text-xs text-slate-500">Package total (₹)</Label>
                     <Input
                       inputMode="decimal"
                       value={form.amountAgreedInr}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, amountAgreedInr: e.target.value }))
                       }
-                      className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                      className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                       placeholder="2500"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs text-emerald-900/55">Advance (₹)</Label>
+                    <Label className="text-xs text-slate-500">Advance (₹)</Label>
                     <Input
                       inputMode="decimal"
                       value={form.advanceAgreedInr}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, advanceAgreedInr: e.target.value }))
                       }
-                      className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                      className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                       placeholder="1000"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs text-emerald-900/55">Received (₹)</Label>
+                    <Label className="text-xs text-slate-500">Received (₹)</Label>
                     <Input
                       inputMode="decimal"
                       value={form.amountReceivedInr}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, amountReceivedInr: e.target.value }))
                       }
-                      className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                      className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                     />
                   </div>
                 </div>
-                <p className="text-xs text-emerald-900/50">
+                <p className="text-xs text-slate-500">
                   Balance before handover ·{' '}
                   {detail.payment.balance_inr != null ? formatINR(detail.payment.balance_inr) : '—'}
                   {detail.payment.advance_paid
@@ -830,46 +817,46 @@ const AdminAcademicProjects = () => {
                     : ' · Advance unpaid'}
                 </p>
                 {detail.receipt ? (
-                  <p className="font-mono text-[11px] text-emerald-900/45">
+                  <p className="font-mono text-[11px] text-slate-500">
                     Receipt · {detail.receipt}
                     {detail.razorpay_order_id ? ` · ${detail.razorpay_order_id}` : ''}
                   </p>
                 ) : null}
                 <div>
-                  <Label className="text-xs text-emerald-900/55">Payment notes</Label>
+                  <Label className="text-xs text-slate-500">Payment notes</Label>
                   <Textarea
                     value={form.paymentNotes}
                     onChange={(e) => setForm((prev) => ({ ...prev, paymentNotes: e.target.value }))}
                     rows={2}
-                    className="mt-1 rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                    className="mt-1 rounded-lg border-slate-200 bg-slate-50"
                   />
                 </div>
               </section>
 
-              <section className="space-y-3 rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+              <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Collect payment
                 </p>
-                <p className="text-xs text-emerald-900/55">
+                <p className="text-xs text-slate-500">
                   Generate a Razorpay link for the remaining balance or a custom amount up to{' '}
                   {detail.payment.balance_inr != null ? formatINR(detail.payment.balance_inr) : '—'}.
                 </p>
                 {(detail.payment.balance_inr ?? 0) > 0 ? (
                   <>
                     <div>
-                      <Label className="text-xs text-emerald-900/55">Amount (₹)</Label>
+                      <Label className="text-xs text-slate-500">Amount (₹)</Label>
                       <Input
                         inputMode="decimal"
                         value={collectAmount}
                         onChange={(e) => setCollectAmount(e.target.value)}
-                        className="mt-1 rounded-xl border-emerald-900/10 bg-white"
+                        className="mt-1 rounded-lg border-slate-200 bg-white"
                       />
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         disabled={busy}
-                        className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+                        className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
                         onClick={() => void generatePaymentLink(true)}
                       >
                         <Send className="h-4 w-4" aria-hidden />
@@ -879,7 +866,7 @@ const AdminAcademicProjects = () => {
                         type="button"
                         variant="outline"
                         disabled={busy}
-                        className="rounded-xl"
+                        className="rounded-lg"
                         onClick={() => void generatePaymentLink(false)}
                       >
                         Generate link
@@ -887,19 +874,19 @@ const AdminAcademicProjects = () => {
                     </div>
                   </>
                 ) : (
-                  <p className="text-xs text-emerald-800">Package paid in full.</p>
+                  <p className="text-xs text-slate-700">Package paid in full.</p>
                 )}
                 {ledger?.open ? (
-                  <div className="space-y-2 rounded-xl border border-emerald-900/8 bg-white p-3">
-                    <p className="text-xs font-semibold text-emerald-950">
+                  <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                    <p className="text-xs font-semibold text-slate-900">
                       Open link · {formatINR(ledger.open.amount_inr)}
                     </p>
-                    <p className="break-all font-mono text-[11px] text-emerald-900/60">{ledger.open.pay_url}</p>
+                    <p className="break-all font-mono text-[11px] text-slate-600">{ledger.open.pay_url}</p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="outline"
-                        className="rounded-xl"
+                        className="rounded-lg"
                         onClick={() => {
                           void navigator.clipboard.writeText(ledger.open!.pay_url).then(() => {
                             toast.success('Payment link copied');
@@ -912,7 +899,7 @@ const AdminAcademicProjects = () => {
                       <Button
                         type="button"
                         variant="outline"
-                        className="rounded-xl"
+                        className="rounded-lg"
                         onClick={() => {
                           void navigator.clipboard.writeText(ledger.open!.whatsapp_text).then(() => {
                             toast.success('WhatsApp message copied');
@@ -926,7 +913,7 @@ const AdminAcademicProjects = () => {
                         type="button"
                         variant="outline"
                         disabled={busy}
-                        className="rounded-xl"
+                        className="rounded-lg"
                         onClick={() => {
                           setBusy(true);
                           void resendAdminAcademicPaymentRequest(detail.id, ledger.open!.id)
@@ -945,17 +932,17 @@ const AdminAcademicProjects = () => {
                 ) : null}
                 {ledger?.payments.length ? (
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-emerald-950">Payment history</p>
+                    <p className="text-xs font-semibold text-slate-900">Payment history</p>
                     {ledger.payments.map((payment) => (
                       <div
                         key={payment.order_id}
-                        className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-xs"
                       >
                         <div>
-                          <p className="font-semibold text-emerald-950">
+                          <p className="font-semibold text-slate-900">
                             {formatINR(payment.amount_inr)} · {payment.label}
                           </p>
-                          <p className="text-emerald-900/45">
+                          <p className="text-slate-500">
                             {payment.receipt}
                             {payment.paid_at ? ` · ${formatWhen(payment.paid_at)}` : ''}
                           </p>
@@ -982,7 +969,7 @@ const AdminAcademicProjects = () => {
                   <Button
                     type="button"
                     variant="outline"
-                    className="rounded-xl"
+                    className="rounded-lg"
                     onClick={() => {
                       void downloadAdminAcademicConsolidatedInvoice(detail.id)
                         .then((blob) => downloadBlob(blob, `consolidated-${detail.student.name}.pdf`))
@@ -998,7 +985,7 @@ const AdminAcademicProjects = () => {
               </section>
 
               <section className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Update status
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -1022,7 +1009,7 @@ const AdminAcademicProjects = () => {
                           'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition disabled:opacity-40',
                           detail.status === next
                             ? 'bg-emerald-700 text-white'
-                            : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                         )}
                       >
                         {statusLabel(next)}
@@ -1038,29 +1025,29 @@ const AdminAcademicProjects = () => {
               </section>
 
               <section className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Internal notes
                 </p>
                 <Textarea
                   value={form.internalNotes}
                   onChange={(e) => setForm((prev) => ({ ...prev, internalNotes: e.target.value }))}
                   rows={4}
-                  className="rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                  className="rounded-lg border-slate-200 bg-slate-50"
                   placeholder="Guide follow-ups, viva prep, payment promises…"
                 />
               </section>
 
-              <div className="flex flex-wrap gap-2 border-t border-emerald-900/10 pt-4">
+              <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                 <Button
                   type="button"
                   disabled={busy}
-                  className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+                  className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
                   onClick={() => void saveDetail()}
                 >
                   Save changes
                 </Button>
                 {whatsappUrl && (
-                  <Button asChild variant="outline" className="rounded-xl">
+                  <Button asChild variant="outline" className="rounded-lg">
                     <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                       <MessageCircle className="h-4 w-4" aria-hidden />
                       WhatsApp
@@ -1071,7 +1058,7 @@ const AdminAcademicProjects = () => {
                   <Button
                     type="button"
                     variant="outline"
-                    className="rounded-xl"
+                    className="rounded-lg"
                     disabled={busy}
                     onClick={() => {
                       void downloadAdminAcademicAbstract(detail.id)
@@ -1097,7 +1084,7 @@ const AdminAcademicProjects = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-xl"
+                      className="rounded-lg"
                       disabled={busy}
                       onClick={() => {
                         void downloadAdminAcademicInvoice(detail.id)
@@ -1120,7 +1107,7 @@ const AdminAcademicProjects = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-xl"
+                      className="rounded-lg"
                       disabled={busy}
                       onClick={() => {
                         setBusy(true);
@@ -1140,7 +1127,7 @@ const AdminAcademicProjects = () => {
                 <Button
                   type="button"
                   variant="outline"
-                  className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50"
+                  className="rounded-lg border-rose-200 text-rose-700 hover:bg-rose-50"
                   disabled={busy || deleting}
                   onClick={() => setPendingDeleteIds([detail.id])}
                 >
@@ -1148,9 +1135,9 @@ const AdminAcademicProjects = () => {
                 </Button>
               </div>
             </div>
-          </aside>
-        </div>
-      )}
+          </>
+        ) : null}
+      </AdminDrawer>
 
       <AdminDeleteConfirm
         open={pendingDeleteIds != null}

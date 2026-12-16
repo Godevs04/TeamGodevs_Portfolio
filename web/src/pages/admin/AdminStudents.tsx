@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -29,6 +28,8 @@ import {
 } from '@/lib/admin-api';
 import { cn } from '@/lib/utils';
 import {
+  AdminDrawer,
+  AdminDrawerHeader,
   AdminPageHeader,
   AdminPanel,
   Avatar,
@@ -199,7 +200,7 @@ const AdminStudents = () => {
             <Button
               type="button"
               variant="outline"
-              className="rounded-xl border-emerald-900/10 bg-white"
+              className="rounded-lg border-slate-200 bg-white"
               onClick={() => void load()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -207,7 +208,7 @@ const AdminStudents = () => {
             </Button>
             <Button
               type="button"
-              className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+              className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
               onClick={() => {
                 void exportAdminEnrollmentsCsv({ q: q.trim() || undefined, status })
                   .then((csv) => {
@@ -232,12 +233,12 @@ const AdminStudents = () => {
       <AdminPanel className="p-3 sm:p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-900/35" aria-hidden />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search name, email, college, project, receipt…"
-              className="h-11 rounded-xl border-emerald-900/10 bg-[#f7fbf9] pl-10"
+              className="h-11 rounded-lg border-slate-200 bg-slate-50 pl-10"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -249,8 +250,8 @@ const AdminStudents = () => {
                 className={cn(
                   'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition',
                   status === option
-                    ? 'bg-emerald-700 text-white shadow-sm'
-                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    ? 'bg-emerald-700 text-white '
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 )}
               >
                 {option === 'all' ? 'All' : statusLabel(option)}
@@ -270,35 +271,35 @@ const AdminStudents = () => {
 
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
+          <table className="admin-table min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
               <tr>
-                <th className="px-4 py-3 font-semibold">
+                <th className="px-4 py-2.5 font-semibold">
                   <AdminSelectCheckbox
                     checked={selection.allSelected}
                     onCheckedChange={selection.toggleAll}
                     label="Select all students"
                   />
                 </th>
-                <th className="px-4 py-3 font-semibold">Student</th>
-                <th className="px-4 py-3 font-semibold">College</th>
-                <th className="px-4 py-3 font-semibold">Project</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Amount</th>
-                <th className="px-4 py-3 font-semibold">Created</th>
-                <th className="px-4 py-3 font-semibold">Actions</th>
+                <th className="px-4 py-2.5 font-semibold">Student</th>
+                <th className="px-4 py-2.5 font-semibold">College</th>
+                <th className="px-4 py-2.5 font-semibold">Project</th>
+                <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Amount</th>
+                <th className="px-4 py-2.5 font-semibold">Created</th>
+                <th className="px-4 py-2.5 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     Loading students…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     No students match this filter.
                   </td>
                 </tr>
@@ -306,41 +307,41 @@ const AdminStudents = () => {
                 items.map((item) => (
                   <tr
                     key={item.enrollment_id}
-                    className="cursor-pointer border-t border-emerald-900/5 transition hover:bg-emerald-50/60"
+                    className="cursor-pointer border-t border-slate-100 transition hover:bg-slate-50"
                     onClick={() => openDetail(item.enrollment_id)}
                   >
-                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                    <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
                       <AdminSelectCheckbox
                         checked={selection.selectedSet.has(item.enrollment_id)}
                         onCheckedChange={() => selection.toggle(item.enrollment_id)}
                         label={`Select ${item.student.name}`}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <div className="flex items-center gap-3">
                         <Avatar name={item.student.name} />
                         <div>
-                          <p className="font-semibold text-emerald-950">{item.student.name}</p>
-                          <p className="text-xs text-emerald-900/45">{item.student.email}</p>
+                          <p className="font-semibold text-slate-900">{item.student.name}</p>
+                          <p className="text-xs text-slate-500">{item.student.email}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-emerald-900/70">
+                    <td className="px-4 py-2.5 text-slate-600">
                       <p className="max-w-[12rem] truncate">{item.student.college}</p>
-                      <p className="text-xs text-emerald-900/40">{item.student.phone}</p>
+                      <p className="text-xs text-slate-400">{item.student.phone}</p>
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-emerald-950">{item.project.name}</p>
-                      <p className="text-xs text-emerald-900/45">{item.project.code}</p>
+                    <td className="px-4 py-2.5">
+                      <p className="font-medium text-slate-900">{item.project.name}</p>
+                      <p className="text-xs text-slate-500">{item.project.code}</p>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <StatusBadge status={item.status} />
                     </td>
-                    <td className="px-4 py-3 tabular-nums font-medium">
+                    <td className="px-4 py-2.5 text-right tabular-nums font-medium">
                       {item.amount_paise != null ? formatINR(Math.round(item.amount_paise / 100)) : '—'}
                     </td>
-                    <td className="px-4 py-3 text-emerald-900/50">{formatWhen(item.created_at)}</td>
-                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{formatWhen(item.created_at)}</td>
+                    <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
                       <AdminRowDeleteButton
                         disabled={deleting}
                         onClick={() => setPendingDeleteIds([item.enrollment_id])}
@@ -354,42 +355,24 @@ const AdminStudents = () => {
         </div>
       </AdminPanel>
 
-      {detail && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-emerald-950/25 backdrop-blur-[3px]">
-          <button type="button" className="flex-1" aria-label="Close" onClick={closeDetail} />
-          <aside className="flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-emerald-900/10 bg-white shadow-2xl">
-            <div className="relative shrink-0 overflow-hidden border-b border-emerald-900/10 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 py-6 text-white">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <Avatar name={detail.student.name} />
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-100/80">
-                      Enrollment
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold tracking-tight text-white">{detail.student.name}</h2>
-                    <p className="mt-1 text-sm text-emerald-50/80">{detail.project.name}</p>
-                    <div className="mt-3">
-                      <StatusBadge status={detail.status} />
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
-                  onClick={closeDetail}
-                >
-                  <X className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
-            </div>
+      <AdminDrawer open={Boolean(detail)} onClose={closeDetail}>
+        {detail ? (
+          <>
+            <AdminDrawerHeader
+              eyebrow="Enrollment"
+              title={detail.student.name}
+              subtitle={detail.project.name}
+              badges={<StatusBadge status={detail.status} />}
+              onClose={closeDetail}
+            />
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm">
-              <section className="grid gap-2 rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Contact</p>
+              <section className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Contact</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`mailto:${detail.student.email}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-900/10"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden />
                     {detail.student.email}
@@ -399,14 +382,14 @@ const AdminStudents = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`tel:${detail.student.phone}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-900/10"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
                   >
                     <Phone className="h-3.5 w-3.5" aria-hidden />
                     {detail.student.phone}
                   </a>
                   <CopyButton value={detail.student.phone} label="Phone" />
                 </div>
-                <p className="text-emerald-900/65">
+                <p className="text-slate-600">
                   {[detail.student.college, detail.student.course, detail.student.year_or_semester, detail.student.roll_number]
                     .filter(Boolean)
                     .join(' · ')}
@@ -414,28 +397,28 @@ const AdminStudents = () => {
               </section>
 
               <section className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Intake details</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Intake details</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <InfoChip label="Team" value={`Size ${detail.team_size}`} />
                   <InfoChip label="Level" value={detail.project.level ?? '—'} />
                   <InfoChip label="Deadline" value={detail.deadline ?? '—'} />
                   <InfoChip label="Amount" value={detail.amount_paise != null ? formatINR(Math.round(detail.amount_paise / 100)) : '—'} />
                 </div>
-                <p className="rounded-xl bg-emerald-50/80 px-3 py-2 text-emerald-900/70">
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-slate-600">
                   Deliverables · {detail.deliverables?.join(', ') || '—'}
                 </p>
                 {detail.customizations ? (
-                  <p className="whitespace-pre-wrap rounded-xl border border-emerald-900/8 px-3 py-2 text-emerald-900/75">
+                  <p className="whitespace-pre-wrap rounded-lg border border-slate-200 px-3 py-2 text-slate-600">
                     {detail.customizations}
                   </p>
                 ) : null}
                 {detail.notes ? (
-                  <p className="whitespace-pre-wrap text-emerald-900/60">{detail.notes}</p>
+                  <p className="whitespace-pre-wrap text-slate-600">{detail.notes}</p>
                 ) : null}
               </section>
 
               <section className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Payment</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Payment</p>
                 <p>
                   {detail.receipt ? (
                     <span className="mr-2 font-mono text-xs">{detail.receipt}</span>
@@ -445,13 +428,13 @@ const AdminStudents = () => {
                   {detail.receipt ? <CopyButton value={detail.receipt} label="Receipt" /> : null}
                 </p>
                 {detail.razorpay_order_id ? (
-                  <p className="break-all font-mono text-[11px] text-emerald-900/45">{detail.razorpay_order_id}</p>
+                  <p className="break-all font-mono text-[11px] text-slate-500">{detail.razorpay_order_id}</p>
                 ) : null}
-                <p className="text-xs text-emerald-900/45">Paid · {formatWhen(detail.paid_at)}</p>
+                <p className="text-xs text-slate-500">Paid · {formatWhen(detail.paid_at)}</p>
               </section>
 
               <section className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Update status</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Update status</p>
                 <div className="flex flex-wrap gap-1.5">
                   {PIPELINE_ACTIONS.map((next) => (
                     <button
@@ -463,7 +446,7 @@ const AdminStudents = () => {
                         'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition disabled:opacity-40',
                         detail.status === next
                           ? 'bg-emerald-700 text-white'
-                          : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       )}
                     >
                       {statusLabel(next)}
@@ -473,27 +456,27 @@ const AdminStudents = () => {
               </section>
 
               <section className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Internal notes</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Internal notes</p>
                 <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={4}
-                  className="rounded-xl border-emerald-900/10 bg-[#f7fbf9]"
+                  className="rounded-lg border-slate-200 bg-slate-50"
                   placeholder="Guide follow-ups, viva dates, payment promises…"
                 />
                 <Button
                   type="button"
                   disabled={busy}
-                  className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+                  className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
                   onClick={() => void saveNotes()}
                 >
                   Save notes
                 </Button>
               </section>
 
-              <div className="flex flex-wrap gap-2 border-t border-emerald-900/10 pt-4">
+              <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                 {whatsappUrl && (
-                  <Button asChild variant="outline" className="rounded-xl">
+                  <Button asChild variant="outline" className="rounded-lg">
                     <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                       <MessageCircle className="h-4 w-4" aria-hidden />
                       WhatsApp
@@ -505,7 +488,7 @@ const AdminStudents = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-xl"
+                      className="rounded-lg"
                       disabled={busy}
                       onClick={() => {
                         void downloadAdminInvoice(detail.enrollment_id)
@@ -528,7 +511,7 @@ const AdminStudents = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-xl"
+                      className="rounded-lg"
                       disabled={busy}
                       onClick={() => {
                         setBusy(true);
@@ -548,7 +531,7 @@ const AdminStudents = () => {
                 <Button
                   type="button"
                   variant="outline"
-                  className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50"
+                  className="rounded-lg border-rose-200 text-rose-700 hover:bg-rose-50"
                   disabled={busy || deleting}
                   onClick={() => setPendingDeleteIds([detail.enrollment_id])}
                 >
@@ -556,9 +539,9 @@ const AdminStudents = () => {
                 </Button>
               </div>
             </div>
-          </aside>
-        </div>
-      )}
+          </>
+        ) : null}
+      </AdminDrawer>
 
       <AdminDeleteConfirm
         open={pendingDeleteIds != null}
@@ -575,9 +558,9 @@ const AdminStudents = () => {
 };
 
 const InfoChip = ({ label, value }: { label: string; value: string }) => (
-  <div className="rounded-xl border border-emerald-900/8 bg-white px-3 py-2">
-    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-900/40">{label}</p>
-    <p className="mt-0.5 font-medium capitalize text-emerald-950">{value}</p>
+  <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</p>
+    <p className="mt-0.5 font-medium capitalize text-slate-900">{value}</p>
   </div>
 );
 

@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowRight,
-  Banknote,
-  BookOpen,
-  CheckCircle2,
-  Clock3,
-  PackageCheck,
-  Percent,
-  TrendingUp,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
@@ -23,12 +12,7 @@ import {
   type AdminStats,
 } from '@/lib/admin-api';
 import { ADMIN_PATH } from '@/lib/features';
-import {
-  AdminPageHeader,
-  AdminPanel,
-  Avatar,
-  StatusBadge,
-} from '@/pages/admin/admin-ui';
+import { AdminPageHeader, AdminPanel, Avatar, StatusBadge } from '@/pages/admin/admin-ui';
 import {
   AdminBulkDeleteBar,
   AdminDeleteConfirm,
@@ -38,12 +22,10 @@ import {
 } from '@/pages/admin/admin-delete-ui';
 import { formatWhen } from '@/pages/admin/admin-utils';
 
-type KpiCard = {
+type Kpi = {
   label: string;
   value: string;
   hint: string;
-  icon: LucideIcon;
-  tone: string;
 };
 
 const emptyStats = (): AdminStats => ({
@@ -111,57 +93,43 @@ const AdminDashboard = () => {
     void load();
   }, [load]);
 
-  const kpi = useMemo<KpiCard[]>(() => {
+  const kpi = useMemo<Kpi[]>(() => {
     const s = stats ?? emptyStats();
     return [
       {
         label: 'Total students',
         value: String(s.total_students),
         hint: `${s.today_intakes} intake${s.today_intakes === 1 ? '' : 's'} today`,
-        icon: Users,
-        tone: 'from-emerald-600/15 to-transparent',
       },
       {
         label: 'Awaiting payment',
         value: String(s.awaiting_payment),
         hint: 'Need follow-up',
-        icon: Clock3,
-        tone: 'from-amber-500/15 to-transparent',
       },
       {
         label: 'Paid / active',
         value: String(s.paid + s.in_delivery),
         hint: `${s.in_delivery} in delivery`,
-        icon: CheckCircle2,
-        tone: 'from-sky-500/15 to-transparent',
       },
       {
         label: 'Delivered',
         value: String(s.delivered),
         hint: `${s.cancelled} cancelled`,
-        icon: PackageCheck,
-        tone: 'from-teal-500/15 to-transparent',
       },
       {
         label: 'Revenue MTD',
         value: formatINR(Math.round(s.revenue_mtd_paise / 100)),
         hint: `All-time ${formatINR(Math.round(s.revenue_all_paise / 100))}`,
-        icon: Banknote,
-        tone: 'from-emerald-500/20 to-transparent',
       },
       {
         label: 'Academic projects',
         value: String(s.academic_total ?? 0),
         hint: `${s.academic_awaiting_advance ?? 0} awaiting advance · ${s.academic_active ?? 0} active`,
-        icon: BookOpen,
-        tone: 'from-teal-500/15 to-transparent',
       },
       {
         label: 'Conversion',
         value: `${s.conversion_rate}%`,
         hint: 'Paid ÷ total intakes',
-        icon: Percent,
-        tone: 'from-lime-500/15 to-transparent',
       },
     ];
   }, [stats]);
@@ -207,7 +175,7 @@ const AdminDashboard = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AdminPageHeader
         eyebrow="Overview"
         title="Dashboard"
@@ -216,19 +184,19 @@ const AdminDashboard = () => {
           <>
             <Link
               to={`${ADMIN_PATH}/pipeline`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-900/10 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Open pipeline
             </Link>
             <Link
               to={`${ADMIN_PATH}/academic`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-900/10 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Academic
             </Link>
             <Link
               to={`${ADMIN_PATH}/students`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white shadow-md shadow-emerald-700/20 hover:bg-emerald-800"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
             >
               Manage students
               <ArrowRight className="h-4 w-4" aria-hidden />
@@ -237,117 +205,169 @@ const AdminDashboard = () => {
         }
       />
 
-      {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+      {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {loading
-          ? Array.from({ length: 7 }).map((_, index) => (
-              <AdminPanel key={index} className="h-32 animate-pulse bg-white/60 p-5">
-                <div className="h-full rounded-xl bg-emerald-50/80" />
-              </AdminPanel>
-            ))
-          : kpi.map((card) => {
-              const Icon = card.icon;
-              return (
-                <AdminPanel key={card.label} className={`relative overflow-hidden bg-gradient-to-br ${card.tone} p-5`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">
-                        {card.label}
-                      </p>
-                      <p className="mt-3 text-3xl font-semibold tracking-tight text-emerald-950">{card.value}</p>
-                      <p className="mt-1 text-xs text-emerald-900/50">{card.hint}</p>
-                    </div>
-                    <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/80 text-emerald-700 shadow-sm">
-                      <Icon className="h-4 w-4" aria-hidden />
-                    </span>
+      <AdminPanel className="overflow-hidden">
+        {loading ? (
+          <div className="h-80 animate-pulse bg-slate-50" />
+        ) : (
+          <>
+            <div className="grid lg:grid-cols-2">
+              <div className="border-b border-slate-200 px-5 py-5 lg:border-b-0 lg:border-r">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  {kpi[4]?.label}
+                </p>
+                <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
+                  {kpi[4]?.value}
+                </p>
+                <p className="mt-2 text-sm text-slate-500">{kpi[4]?.hint}</p>
+              </div>
+              <div className="px-5 py-5">
+                <div className="flex items-end justify-between gap-4">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                      {kpi[6]?.label}
+                    </p>
+                    <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
+                      {kpi[6]?.value}
+                    </p>
                   </div>
-                </AdminPanel>
-              );
-            })}
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-        <AdminPanel className="p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Conversion funnel</p>
-              <h2 className="mt-1 text-lg font-semibold text-emerald-950">Where students sit today</h2>
-            </div>
-            <TrendingUp className="h-5 w-5 text-emerald-600" aria-hidden />
-          </div>
-          <div className="mt-6 space-y-3">
-            {funnel.map((step) => (
-              <div key={step.label}>
-                <div className="mb-1.5 flex items-center justify-between text-sm">
-                  <span className="font-medium text-emerald-950">{step.label}</span>
-                  <span className="tabular-nums text-emerald-900/55">{step.value}</span>
+                  <p className="pb-1 text-sm text-slate-500">{kpi[6]?.hint}</p>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-emerald-50">
+                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-400 transition-all"
-                    style={{ width: `${Math.max(6, (step.value / funnelMax) * 100)}%` }}
+                    className="h-full rounded-full bg-emerald-600"
+                    style={{ width: `${Math.min(100, Math.max(0, stats?.conversion_rate ?? 0))}%` }}
                   />
                 </div>
               </div>
-            ))}
-          </div>
-        </AdminPanel>
-
-        <AdminPanel className="p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900/45">Recent activity</p>
-              <h2 className="mt-1 text-lg font-semibold text-emerald-950">Latest enrollments</h2>
             </div>
-            <Link to={`${ADMIN_PATH}/students`} className="text-xs font-semibold text-emerald-700 hover:underline">
-              View all
-            </Link>
-          </div>
-          <div className="mt-5 space-y-3">
-            <AdminBulkDeleteBar
-              count={selection.selected.length}
-              noun="student"
-              disabled={deleting}
-              onDelete={() => setPendingDeleteIds(selection.selected)}
-              onClear={selection.clear}
-            />
-            {recent.length === 0 ? (
-              <p className="rounded-2xl bg-emerald-50/70 px-4 py-8 text-center text-sm text-emerald-900/50">
-                No enrollments yet.
-              </p>
-            ) : (
-              recent.map((item) => (
-                <div
-                  key={item.enrollment_id}
-                  className="flex items-center gap-3 rounded-2xl border border-transparent px-2 py-2 transition hover:border-emerald-900/10 hover:bg-emerald-50/70"
-                >
-                  <AdminSelectCheckbox
-                    checked={selection.selectedSet.has(item.enrollment_id)}
-                    onCheckedChange={() => selection.toggle(item.enrollment_id)}
-                    label={`Select ${item.student.name}`}
-                  />
-                  <Link
-                    to={`${ADMIN_PATH}/students?open=${encodeURIComponent(item.enrollment_id)}`}
-                    className="flex min-w-0 flex-1 items-center gap-3"
+            <div className="border-t border-slate-200">
+              {kpi
+                .filter((_, index) => index !== 4 && index !== 6)
+                .map((card) => (
+                  <div
+                    key={card.label}
+                    className="flex items-center justify-between gap-4 border-t border-slate-100 px-5 py-3 first:border-t-0"
                   >
-                    <Avatar name={item.student.name} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-emerald-950">{item.student.name}</p>
-                      <p className="truncate text-xs text-emerald-900/50">{item.project.name}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-700">{card.label}</p>
+                      <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{card.hint}</p>
                     </div>
-                    <div className="text-right">
-                      <StatusBadge status={item.status} />
-                      <p className="mt-1 text-[11px] text-emerald-900/40">{formatWhen(item.created_at)}</p>
+                    <div className="shrink-0 text-right">
+                      <p className="text-lg font-semibold tabular-nums tracking-tight text-slate-900">{card.value}</p>
+                      <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">{card.hint}</p>
                     </div>
-                  </Link>
-                  <AdminRowDeleteButton
-                    disabled={deleting}
-                    onClick={() => setPendingDeleteIds([item.enrollment_id])}
-                  />
-                </div>
-              ))
-            )}
+                  </div>
+                ))}
+            </div>
+          </>
+        )}
+      </AdminPanel>
+
+      <AdminPanel className="p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Conversion funnel</p>
+            <h2 className="mt-1 text-base font-semibold text-slate-900">Where students sit today</h2>
+          </div>
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-5">
+          {funnel.map((step) => (
+            <div key={step.label}>
+              <div className="mb-1.5 flex items-center justify-between text-sm">
+                <span className="font-medium text-slate-700">{step.label}</span>
+                <span className="tabular-nums text-slate-500">{step.value}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-600"
+                  style={{ width: `${Math.max(6, (step.value / funnelMax) * 100)}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </AdminPanel>
+
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Recent activity</p>
+            <h2 className="mt-1 text-base font-semibold text-slate-900">Latest enrollments</h2>
+          </div>
+          <Link to={`${ADMIN_PATH}/students`} className="text-xs font-semibold text-emerald-700 hover:underline">
+            View all
+          </Link>
+        </div>
+        <AdminBulkDeleteBar
+          count={selection.selected.length}
+          noun="student"
+          disabled={deleting}
+          onDelete={() => setPendingDeleteIds(selection.selected)}
+          onClear={selection.clear}
+        />
+        <AdminPanel className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="admin-table min-w-full text-left text-sm">
+              <thead className="text-[11px] uppercase tracking-[0.12em] text-slate-400">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">
+                    <AdminSelectCheckbox
+                      checked={selection.allSelected}
+                      onCheckedChange={selection.toggleAll}
+                      label="Select all recent students"
+                    />
+                  </th>
+                  <th className="px-4 py-2.5 font-semibold">Student</th>
+                  <th className="px-4 py-2.5 font-semibold">Project</th>
+                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 font-semibold">Created</th>
+                  <th className="px-4 py-2.5 font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                      No enrollments yet.
+                    </td>
+                  </tr>
+                ) : (
+                  recent.map((item) => (
+                    <tr key={item.enrollment_id} className="border-t border-slate-100 hover:bg-slate-50">
+                      <td className="px-4 py-2.5">
+                        <AdminSelectCheckbox
+                          checked={selection.selectedSet.has(item.enrollment_id)}
+                          onCheckedChange={() => selection.toggle(item.enrollment_id)}
+                          label={`Select ${item.student.name}`}
+                        />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Link
+                          to={`${ADMIN_PATH}/students?open=${encodeURIComponent(item.enrollment_id)}`}
+                          className="flex min-w-0 items-center gap-3"
+                        >
+                          <Avatar name={item.student.name} />
+                          <p className="truncate font-medium text-slate-900">{item.student.name}</p>
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-600">{item.project.name}</td>
+                      <td className="px-4 py-2.5">
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{formatWhen(item.created_at)}</td>
+                      <td className="px-4 py-2.5">
+                        <AdminRowDeleteButton
+                          disabled={deleting}
+                          onClick={() => setPendingDeleteIds([item.enrollment_id])}
+                        />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </AdminPanel>
       </div>

@@ -211,7 +211,7 @@ const AdminOffers = () => {
             <Button
               type="button"
               variant="outline"
-              className="rounded-xl border-emerald-900/10 bg-white"
+              className="rounded-lg border-slate-200 bg-white"
               onClick={() => void load()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -219,7 +219,7 @@ const AdminOffers = () => {
             </Button>
             <Button
               type="button"
-              className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+              className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
               onClick={openCreate}
             >
               <Plus className="h-4 w-4" aria-hidden />
@@ -232,12 +232,12 @@ const AdminOffers = () => {
       {showForm && (
         <AdminPanel className="p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-emerald-950">
+            <h2 className="text-lg font-semibold text-slate-900">
               {editingCode ? `Edit ${editingCode}` : 'Create referral code'}
             </h2>
             <button
               type="button"
-              className="text-xs font-semibold text-emerald-800"
+              className="text-xs font-semibold text-slate-700"
               onClick={() => {
                 setShowForm(false);
                 setEditingCode(null);
@@ -253,7 +253,7 @@ const AdminOffers = () => {
                 disabled={Boolean(editingCode) || busy}
                 onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase() }))}
                 placeholder="GOCAMPUS500"
-                className="rounded-xl"
+                className="rounded-lg"
                 maxLength={40}
               />
             </Field>
@@ -264,7 +264,7 @@ const AdminOffers = () => {
                 value={form.discountInr}
                 disabled={busy}
                 onChange={(e) => setForm((prev) => ({ ...prev, discountInr: e.target.value }))}
-                className="rounded-xl"
+                className="rounded-lg"
               />
             </Field>
             <Field label="Label *">
@@ -273,7 +273,7 @@ const AdminOffers = () => {
                 disabled={busy}
                 onChange={(e) => setForm((prev) => ({ ...prev, label: e.target.value }))}
                 placeholder="Campus partner offer"
-                className="rounded-xl"
+                className="rounded-lg"
               />
             </Field>
             <Field label="Usage limit (blank = unlimited)">
@@ -284,7 +284,7 @@ const AdminOffers = () => {
                 disabled={busy}
                 onChange={(e) => setForm((prev) => ({ ...prev, limit: e.target.value }))}
                 placeholder="e.g. 5"
-                className="rounded-xl"
+                className="rounded-lg"
               />
             </Field>
             <Field label="Headline (payment banner)">
@@ -293,7 +293,7 @@ const AdminOffers = () => {
                 disabled={busy}
                 onChange={(e) => setForm((prev) => ({ ...prev, headline: e.target.value }))}
                 placeholder="First 5 students only"
-                className="rounded-xl"
+                className="rounded-lg"
               />
             </Field>
             {editingCode ? (
@@ -304,13 +304,13 @@ const AdminOffers = () => {
                   value={form.used}
                   disabled={busy}
                   onChange={(e) => setForm((prev) => ({ ...prev, used: e.target.value }))}
-                  className="rounded-xl"
+                  className="rounded-lg"
                 />
               </Field>
             ) : (
               <div />
             )}
-            <label className="flex items-center gap-2 text-sm font-medium text-emerald-950">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-900">
               <input
                 type="checkbox"
                 checked={form.public}
@@ -319,7 +319,7 @@ const AdminOffers = () => {
               />
               Show on payment page
             </label>
-            <label className="flex items-center gap-2 text-sm font-medium text-emerald-950">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-900">
               <input
                 type="checkbox"
                 checked={form.active}
@@ -332,7 +332,7 @@ const AdminOffers = () => {
               <Button
                 type="submit"
                 disabled={busy}
-                className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800"
+                className="rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
               >
                 {busy ? 'Saving…' : editingCode ? 'Save changes' : 'Create code'}
               </Button>
@@ -351,33 +351,33 @@ const AdminOffers = () => {
 
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] table-fixed text-left text-sm">
-            <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
+          <table className="admin-table w-full min-w-[860px] table-fixed text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
               <tr>
-                <th className="w-[6%] px-4 py-3 font-semibold">
+                <th className="w-[6%] px-4 py-2.5 font-semibold">
                   <AdminSelectCheckbox
                     checked={selection.allSelected}
                     onCheckedChange={selection.toggleAll}
                     label="Select all referral codes"
                   />
                 </th>
-                <th className="w-[28%] px-4 py-3 font-semibold">Code</th>
-                <th className="w-[12%] px-4 py-3 font-semibold">Discount</th>
-                <th className="w-[16%] px-4 py-3 font-semibold">Usage</th>
-                <th className="w-[18%] px-4 py-3 font-semibold">Flags</th>
-                <th className="w-[20%] px-4 py-3 font-semibold">Actions</th>
+                <th className="w-[28%] px-4 py-2.5 font-semibold">Code</th>
+                <th className="w-[12%] px-4 py-2.5 text-right font-semibold">Discount</th>
+                <th className="w-[16%] px-4 py-2.5 font-semibold">Usage</th>
+                <th className="w-[18%] px-4 py-2.5 font-semibold">Flags</th>
+                <th className="w-[20%] px-4 py-2.5 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                     Loading referral codes…
                   </td>
                 </tr>
               ) : referrals.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                     No referral codes yet — create one to get started.
                   </td>
                 </tr>
@@ -386,23 +386,23 @@ const AdminOffers = () => {
                   const usedPct =
                     item.limit && item.limit > 0 ? Math.round((item.used / item.limit) * 100) : 0;
                   return (
-                    <tr key={item.code} className="border-t border-emerald-900/5">
-                      <td className="px-4 py-3.5 align-middle">
+                    <tr key={item.code} className="border-t border-slate-100 hover:bg-slate-50">
+                      <td className="px-4 py-2.5 align-middle">
                         <AdminSelectCheckbox
                           checked={selection.selectedSet.has(item.code)}
                           onCheckedChange={() => selection.toggle(item.code)}
                           label={`Select ${item.code}`}
                         />
                       </td>
-                      <td className="px-4 py-3.5 align-middle">
+                      <td className="px-4 py-2.5 align-middle">
                         <div className="flex min-w-0 items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="truncate font-mono text-sm font-semibold text-emerald-950">
+                            <p className="truncate font-mono text-sm font-semibold text-slate-900">
                               {item.code}
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-emerald-900/55">{item.label}</p>
+                            <p className="mt-0.5 truncate text-xs text-slate-500">{item.label}</p>
                             {item.headline ? (
-                              <span className="mt-1.5 inline-flex max-w-full truncate rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                              <span className="mt-1.5 inline-flex max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
                                 {item.headline}
                               </span>
                             ) : null}
@@ -410,18 +410,18 @@ const AdminOffers = () => {
                           <CopyButton value={item.code} label="Copy" />
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 align-middle font-semibold tabular-nums text-emerald-950">
+                      <td className="px-4 py-2.5 text-right align-middle font-semibold tabular-nums text-slate-900">
                         {formatINR(item.discount_inr)}
                       </td>
-                      <td className="px-4 py-3.5 align-middle">
+                      <td className="px-4 py-2.5 align-middle">
                         {item.limit == null ? (
-                          <p className="text-emerald-900/60">Unlimited · used {item.used}</p>
+                          <p className="text-slate-600">Unlimited · used {item.used}</p>
                         ) : (
                           <>
-                            <p className="tabular-nums text-emerald-950">
+                            <p className="tabular-nums text-slate-900">
                               {item.used}/{item.limit} · {item.remaining ?? 0} left
                             </p>
-                            <div className="mt-1.5 h-1.5 w-full max-w-[9rem] overflow-hidden rounded-full bg-emerald-100">
+                            <div className="mt-1.5 h-1.5 w-full max-w-[9rem] overflow-hidden rounded-full bg-emerald-50">
                               <div
                                 className="h-full rounded-full bg-emerald-600"
                                 style={{ width: `${Math.min(100, Math.max(0, usedPct))}%` }}
@@ -430,7 +430,7 @@ const AdminOffers = () => {
                           </>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 align-middle">
+                      <td className="px-4 py-2.5 align-middle">
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
@@ -438,7 +438,7 @@ const AdminOffers = () => {
                             onClick={() => void toggle(item, 'active')}
                             className={cn(
                               'rounded-full px-2.5 py-1 text-[11px] font-semibold',
-                              item.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                              item.active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'
                             )}
                           >
                             {item.active ? 'Active' : 'Paused'}
@@ -456,13 +456,13 @@ const AdminOffers = () => {
                           </button>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 align-middle">
+                      <td className="px-4 py-2.5 align-middle">
                         <div className="flex flex-nowrap items-center justify-end gap-1.5">
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-8 min-h-8 rounded-lg border-emerald-900/10 bg-white px-2.5 text-emerald-950 hover:bg-emerald-50"
+                            className="h-8 min-h-8 rounded-lg border-slate-200 bg-white px-2.5 text-slate-900 hover:bg-slate-50"
                             disabled={busy}
                             onClick={() => openEdit(item)}
                           >
@@ -474,7 +474,7 @@ const AdminOffers = () => {
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-8 min-h-8 rounded-lg border-emerald-900/10 bg-white px-2.5 text-emerald-950 hover:bg-emerald-50"
+                              className="h-8 min-h-8 rounded-lg border-slate-200 bg-white px-2.5 text-slate-900 hover:bg-slate-50"
                               disabled={busy}
                               onClick={() => void resetUsed(item)}
                               title="Reset used count to 0"
@@ -487,7 +487,7 @@ const AdminOffers = () => {
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-8 min-h-8 rounded-lg border-emerald-900/10 bg-white px-2.5 text-rose-700 hover:bg-rose-50"
+                            className="h-8 min-h-8 rounded-lg border-slate-200 bg-white px-2.5 text-rose-700 hover:bg-rose-50"
                             disabled={busy || deleting}
                             onClick={() => setPendingDeleteCodes([item.code])}
                           >
@@ -522,7 +522,7 @@ const AdminOffers = () => {
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="space-y-1.5">
-    <Label className="text-emerald-950">{label}</Label>
+    <Label className="text-slate-900">{label}</Label>
     {children}
   </div>
 );

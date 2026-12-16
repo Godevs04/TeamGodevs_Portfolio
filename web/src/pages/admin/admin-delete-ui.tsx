@@ -54,7 +54,7 @@ export const AdminSelectCheckbox = ({
     onCheckedChange={(value) => onCheckedChange(value === true)}
     aria-label={label}
     onClick={(event) => event.stopPropagation()}
-    className="border-emerald-800/40 data-[state=checked]:bg-emerald-700"
+    className="border-slate-300 data-[state=checked]:bg-emerald-700"
   />
 );
 
@@ -74,18 +74,18 @@ export const AdminBulkDeleteBar = ({
   if (count === 0) return null;
   const label = count === 1 ? noun : `${noun}s`;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
       <p className="text-sm font-medium text-rose-900">
         {count} {label} selected
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" className="rounded-xl bg-white" onClick={onClear}>
+        <Button type="button" variant="outline" className="rounded-lg bg-white" onClick={onClear}>
           Clear
         </Button>
         <Button
           type="button"
           disabled={disabled}
-          className="rounded-xl bg-rose-700 text-white hover:bg-rose-800"
+          className="rounded-lg bg-rose-700 text-white hover:bg-rose-800"
           onClick={onDelete}
         >
           <Trash2 className="h-4 w-4" aria-hidden />
@@ -108,7 +108,7 @@ export const AdminRowDeleteButton = ({
     size="sm"
     variant="outline"
     disabled={disabled}
-    className="h-8 rounded-lg border-rose-200 bg-white px-2.5 text-rose-700 hover:bg-rose-50"
+    className="h-8 rounded-md border-rose-200 bg-white px-2.5 text-rose-700 hover:bg-rose-50"
     onClick={(event) => {
       event.stopPropagation();
       onClick();
@@ -142,21 +142,21 @@ export const AdminDeleteConfirm = ({
   const label = shownCount === 1 ? noun : `${noun}s`;
   return (
   <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
-    <AlertDialogContent className="rounded-2xl border-emerald-900/10">
+    <AlertDialogContent className="admin-console rounded-xl border-slate-200 bg-white text-slate-900">
       <AlertDialogHeader>
         <AlertDialogTitle>{`Delete ${shownCount} ${label}?`}</AlertDialogTitle>
-        <AlertDialogDescription className="text-emerald-900/70">
+        <AlertDialogDescription className="text-slate-600">
           {detail ??
             `This permanently removes the selected ${label} from the admin console, including related payment records. It will not come back. Are you sure you want to delete?`}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={busy} className="rounded-xl">
+        <AlertDialogCancel disabled={busy} className="rounded-lg">
           Cancel
         </AlertDialogCancel>
         <AlertDialogAction
           disabled={busy}
-          className="rounded-xl bg-rose-700 text-white hover:bg-rose-800"
+          className="rounded-lg bg-rose-700 text-white hover:bg-rose-800"
           onClick={(event) => {
             event.preventDefault();
             onConfirm();

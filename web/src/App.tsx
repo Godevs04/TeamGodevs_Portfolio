@@ -92,7 +92,7 @@ const App = () => (
               <Route
                 path={`${ADMIN_PATH}/login`}
                 element={
-                  <Suspense fallback={<div className="min-h-screen bg-[#f4f7f5]" />}>
+                  <Suspense fallback={<div className="admin-console min-h-screen bg-[#f5f6f8]" />}>
                     <AdminLogin />
                   </Suspense>
                 }
@@ -100,7 +100,7 @@ const App = () => (
               <Route
                 path={ADMIN_PATH}
                 element={
-                  <Suspense fallback={<div className="min-h-screen bg-[#f4f7f5]" />}>
+                  <Suspense fallback={<div className="admin-console min-h-screen bg-[#f5f6f8]" />}>
                     <AdminShell />
                   </Suspense>
                 }

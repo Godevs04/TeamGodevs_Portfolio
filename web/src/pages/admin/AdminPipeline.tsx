@@ -209,7 +209,7 @@ const AdminPipeline = () => {
           <Button
             type="button"
             variant="outline"
-            className="rounded-xl border-emerald-900/10 bg-white"
+            className="rounded-lg border-slate-200 bg-white"
             onClick={() => void load()}
           >
             <RefreshCw className="h-4 w-4" aria-hidden />
@@ -227,16 +227,16 @@ const AdminPipeline = () => {
       />
 
       {loading ? (
-        <p className="text-sm text-emerald-900/50">Loading board…</p>
+        <p className="text-sm text-slate-500">Loading board…</p>
       ) : (
         <>
           <section className="space-y-3">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700/70">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                   Catalog
                 </p>
-                <h2 className="text-lg font-semibold text-emerald-950">Student enrollments</h2>
+                <h2 className="text-lg font-semibold text-slate-900">Student enrollments</h2>
               </div>
               <Link
                 to={`${ADMIN_PATH}/students`}
@@ -248,20 +248,17 @@ const AdminPipeline = () => {
             <div className="grid gap-4 xl:grid-cols-4">
               {ENROLL_COLUMNS.map((column) => (
                 <AdminPanel key={column.id} className="flex min-h-[22rem] flex-col p-3 sm:p-4">
-                  <div className="mb-3 flex items-center justify-between px-1">
-                    <div>
-                      <p className="text-sm font-semibold text-emerald-950">{column.title}</p>
-                      <p className="text-xs text-emerald-900/45">
-                        {enrollGrouped[column.id]?.length ?? 0} students
-                      </p>
-                    </div>
-                    <StatusBadge status={column.id} />
+                  <div className="mb-3 flex items-center justify-between gap-2 px-1">
+                    <p className="text-sm font-semibold text-slate-900">{column.title}</p>
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">
+                      {enrollGrouped[column.id]?.length ?? 0}
+                    </span>
                   </div>
                   <div className="flex-1 space-y-2.5 overflow-y-auto">
                     {(enrollGrouped[column.id] ?? []).map((item) => (
                       <div
                         key={item.enrollment_id}
-                        className="rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-3 shadow-sm"
+                        className="rounded-lg border border-slate-200 bg-slate-50 p-3"
                       >
                         <div className="flex items-start gap-2.5">
                           <AdminSelectCheckbox
@@ -273,12 +270,12 @@ const AdminPipeline = () => {
                           <div className="min-w-0 flex-1">
                             <Link
                               to={`${ADMIN_PATH}/students?open=${encodeURIComponent(item.enrollment_id)}`}
-                              className="block truncate text-sm font-semibold text-emerald-950 hover:underline"
+                              className="block truncate text-sm font-semibold text-slate-900 hover:underline"
                             >
                               {item.student.name}
                             </Link>
-                            <p className="truncate text-xs text-emerald-900/50">{item.project.name}</p>
-                            <p className="mt-1 text-xs font-medium tabular-nums text-emerald-800">
+                            <p className="truncate text-xs text-slate-500">{item.project.name}</p>
+                            <p className="mt-1 text-xs font-medium tabular-nums text-slate-700">
                               {item.amount_paise != null
                                 ? formatINR(Math.round(item.amount_paise / 100))
                                 : '—'}
@@ -292,7 +289,7 @@ const AdminPipeline = () => {
                               type="button"
                               disabled={busyId === item.enrollment_id}
                               onClick={() => void moveEnrollment(item.enrollment_id, next)}
-                              className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
+                              className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-slate-700 ring-1 ring-slate-200 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
                             >
                               → {statusLabel(next)}
                             </button>
@@ -305,7 +302,7 @@ const AdminPipeline = () => {
                       </div>
                     ))}
                     {(enrollGrouped[column.id] ?? []).length === 0 && (
-                      <p className="rounded-2xl border border-dashed border-emerald-900/10 px-3 py-8 text-center text-xs text-emerald-900/40">
+                      <p className="rounded-lg border border-dashed border-slate-200 px-3 py-8 text-center text-xs text-slate-400">
                         Empty column
                       </p>
                     )}
@@ -318,14 +315,14 @@ const AdminPipeline = () => {
           <section className="space-y-3">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-700/70">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                   College
                 </p>
-                <h2 className="text-lg font-semibold text-emerald-950">Academic projects</h2>
+                <h2 className="text-lg font-semibold text-slate-900">Academic projects</h2>
               </div>
               <Link
                 to={`${ADMIN_PATH}/academic`}
-                className="text-xs font-semibold text-teal-700 hover:underline"
+                className="text-xs font-semibold text-emerald-700 hover:underline"
               >
                 Open academic →
               </Link>
@@ -333,19 +330,17 @@ const AdminPipeline = () => {
             <div className="grid gap-4 xl:grid-cols-5">
               {ACADEMIC_COLUMNS.map((column) => (
                 <AdminPanel key={column.id} className="flex min-h-[22rem] flex-col p-3 sm:p-4">
-                  <div className="mb-3 flex items-center justify-between px-1">
-                    <div>
-                      <p className="text-sm font-semibold text-emerald-950">{column.title}</p>
-                      <p className="text-xs text-emerald-900/45">
-                        {academicGrouped[column.id]?.length ?? 0} projects
-                      </p>
-                    </div>
+                  <div className="mb-3 flex items-center justify-between gap-2 px-1">
+                    <p className="text-sm font-semibold text-slate-900">{column.title}</p>
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">
+                      {academicGrouped[column.id]?.length ?? 0}
+                    </span>
                   </div>
                   <div className="flex-1 space-y-2.5 overflow-y-auto">
                     {(academicGrouped[column.id] ?? []).map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-3 shadow-sm"
+                        className="rounded-lg border border-slate-200 bg-slate-50 p-3"
                       >
                         <div className="flex items-start gap-2.5">
                           <AdminSelectCheckbox
@@ -357,16 +352,16 @@ const AdminPipeline = () => {
                           <div className="min-w-0 flex-1">
                             <Link
                               to={`${ADMIN_PATH}/academic?open=${encodeURIComponent(item.id)}`}
-                              className="block truncate text-sm font-semibold text-emerald-950 hover:underline"
+                              className="block truncate text-sm font-semibold text-slate-900 hover:underline"
                             >
                               {item.student.name}
                             </Link>
-                            <p className="truncate text-xs text-emerald-900/50">{item.project.title}</p>
+                            <p className="truncate text-xs text-slate-500">{item.project.title}</p>
                             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                               <StatusBadge status={item.status} />
                               <StatusBadge status={item.payment.payment_status} />
                             </div>
-                            <p className="mt-1 text-xs font-medium tabular-nums text-emerald-800">
+                            <p className="mt-1 text-xs font-medium tabular-nums text-slate-700">
                               {formatINR(item.payment.amount_received_inr)}
                               {item.payment.amount_agreed_inr != null
                                 ? ` / ${formatINR(item.payment.amount_agreed_inr)}`
@@ -391,7 +386,7 @@ const AdminPipeline = () => {
                                     : undefined
                                 }
                                 onClick={() => void moveAcademic(item.id, next)}
-                                className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
+                                className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-slate-700 ring-1 ring-slate-200 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
                               >
                                 → {statusLabel(next)}
                               </button>
@@ -405,7 +400,7 @@ const AdminPipeline = () => {
                       </div>
                     ))}
                     {(academicGrouped[column.id] ?? []).length === 0 && (
-                      <p className="rounded-2xl border border-dashed border-emerald-900/10 px-3 py-8 text-center text-xs text-emerald-900/40">
+                      <p className="rounded-lg border border-dashed border-slate-200 px-3 py-8 text-center text-xs text-slate-400">
                         Empty column
                       </p>
                     )}
