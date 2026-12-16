@@ -16,6 +16,13 @@ const orderSchema = new Schema(
       default: null,
       index: true,
     },
+    /** Pending college intake — project row is created only after this order is paid. */
+    academicCheckoutDraftId: {
+      type: Schema.Types.ObjectId,
+      ref: 'AcademicCheckoutDraft',
+      default: null,
+      index: true,
+    },
     /** Set once invoice PDF has been generated for email/download. */
     invoicePdfGeneratedAt: { type: Date, default: null },
     /** Final charge in the smallest currency unit (paise), after any referral discount. */
@@ -51,7 +58,7 @@ const orderSchema = new Schema(
     /** Set once the paid notification emails have gone out (avoids duplicates from verify + webhook). */
     receiptEmailSentAt: { type: Date, default: null },
     paidAt: { type: Date, default: null },
-    verifiedBy: { type: String, enum: ['checkout', 'webhook', null], default: null },
+    verifiedBy: { type: String, enum: ['checkout', 'webhook', 'reconcile', null], default: null },
     ipAddress: { type: String, default: null },
     userAgent: { type: String, default: null },
   },

@@ -11,7 +11,18 @@ import {
   updateAcademicProjectAdmin,
   ACADEMIC_PROJECT_STATUSES,
 } from '../services/academic-project.service.js';
-import { getInvoicePdfForOrder, resendInvoiceEmail } from '../services/payment.service.js';
+import {
+  createAcademicCheckoutDraft,
+  getAcademicCheckoutDraft,
+} from '../services/academic-checkout.service.js';
+import {
+  getInvoicePdfForOrder,
+  reconcileRecentCollegePayments,
+  reconcileRazorpayOrder,
+  resendInvoiceEmail,
+} from '../services/payment.service.js';
+import { deleteAcademicProjectsAdmin } from '../services/admin-delete.service.js';
+import { adminBulkIdsSchema } from '../validators/admin-delete.schema.js';
 import { updateAcademicProjectAdminSchema } from '../validators/academic-project.schema.js';
 import { extractRequestMeta } from '../utils/request-meta.js';
 import { HttpError } from '../utils/http-error.js';
@@ -32,7 +43,12 @@ export const academicAbstractUpload = multer({
 }).single('abstract');
 
 export async function createAcademicProjectHandler(req: Request, res: Response) {
-  const file = req.file
+  const project = await createAcademicProject(req.body, extractRequestMeta(req), abstractFromRequest(req));
+  res.status(201).json({ ok: true, project });
+}
+
+function abstractFromRequest(req: Request) {
+  return req.file
     ? {
         filename: req.file.originalname || 'abstract.pdf',
         contentType: req.file.mimetype || 'application/pdf',
@@ -40,9 +56,24 @@ export async function createAcademicProjectHandler(req: Request, res: Response) 
         buffer: req.file.buffer,
       }
     : null;
+}
 
-  const project = await createAcademicProject(req.body, extractRequestMeta(req), file);
-  res.status(201).json({ ok: true, project });
+export async function createAcademicCheckoutHandler(req: Request, res: Response) {
+  const checkout = await createAcademicCheckoutDraft(req.body, extractRequestMeta(req), abstractFromRequest(req));
+  res.status(201).json({ ok: true, checkout });
+}
+
+export async function getAcademicCheckoutHandler(req: Request, res: Response) {
+  const checkoutKey = String(req.query.key ?? '');
+  if (!checkoutKey) {
+    throw new HttpError(400, 'Checkout key is required.');
+  }
+  let checkout = await getAcademicCheckoutDraft(String(req.params.id), checkoutKey);
+  if (checkout.razorpay_order_id && !checkout.payment.advance_paid) {
+    await reconcileRazorpayOrder(checkout.razorpay_order_id);
+    checkout = await getAcademicCheckoutDraft(String(req.params.id), checkoutKey);
+  }
+  res.status(200).json({ ok: true, checkout });
 }
 
 export async function getAcademicProjectCheckoutHandler(req: Request, res: Response) {
@@ -50,7 +81,11 @@ export async function getAcademicProjectCheckoutHandler(req: Request, res: Respo
   if (!checkoutKey) {
     throw new HttpError(400, 'Checkout key is required.');
   }
-  const project = await getAcademicProjectForCheckout(String(req.params.id), checkoutKey);
+  let project = await getAcademicProjectForCheckout(String(req.params.id), checkoutKey);
+  if (project.razorpay_order_id && !project.payment.advance_paid) {
+    await reconcileRazorpayOrder(project.razorpay_order_id);
+    project = await getAcademicProjectForCheckout(String(req.params.id), checkoutKey);
+  }
   res.status(200).json({ ok: true, project });
 }
 
@@ -65,6 +100,7 @@ export async function adminListAcademicProjectsHandler(req: Request, res: Respon
   const payment =
     paymentRaw === 'unpaid' || paymentRaw === 'partial' || paymentRaw === 'paid' ? paymentRaw : 'all';
 
+  await reconcileRecentCollegePayments();
   const result = await listAcademicProjectsAdmin({
     q: typeof req.query.q === 'string' ? req.query.q : undefined,
     status,
@@ -87,6 +123,17 @@ export async function adminUpdateAcademicProjectHandler(req: Request, res: Respo
   res.status(200).json({ ok: true, project });
 }
 
+export async function adminDeleteAcademicProjectHandler(req: Request, res: Response) {
+  const result = await deleteAcademicProjectsAdmin([String(req.params.id)]);
+  res.status(200).json({ ok: true, ...result });
+}
+
+export async function adminBulkDeleteAcademicProjectsHandler(req: Request, res: Response) {
+  const input = adminBulkIdsSchema.parse(req.body);
+  const result = await deleteAcademicProjectsAdmin(input.ids);
+  res.status(200).json({ ok: true, ...result });
+}
+
 export async function adminExportAcademicProjectsHandler(req: Request, res: Response) {
   const statusRaw = typeof req.query.status === 'string' ? req.query.status : 'all';
   const status =
@@ -97,6 +144,7 @@ export async function adminExportAcademicProjectsHandler(req: Request, res: Resp
   const payment =
     paymentRaw === 'unpaid' || paymentRaw === 'partial' || paymentRaw === 'paid' ? paymentRaw : 'all';
 
+  await reconcileRecentCollegePayments();
   const result = await listAcademicProjectsAdmin({
     q: typeof req.query.q === 'string' ? req.query.q : undefined,
     status,

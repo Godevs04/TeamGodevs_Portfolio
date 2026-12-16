@@ -206,3 +206,29 @@ export async function getAbstractObject(ref: {
     throw new HttpError(404, 'Abstract file is missing.');
   }
 }
+
+/** Best-effort cleanup when an academic record is permanently deleted. */
+export async function deleteAbstractObject(ref: {
+  provider?: string | null;
+  key?: string | null;
+}): Promise<void> {
+  if (!ref.key || ref.provider === 'mongo') return;
+
+  if (ref.provider === 'cloudinary') {
+    try {
+      ensureCloudinary();
+      await cloudinary.uploader.destroy(ref.key, { resource_type: 'raw' });
+    } catch (error) {
+      console.error('Could not delete Cloudinary abstract:', cloudinaryErrorMessage(error));
+    }
+    return;
+  }
+
+  if (ref.provider === 'local' || !ref.provider) {
+    try {
+      await fs.unlink(path.join(localRoot(), ref.key));
+    } catch {
+      // Already gone.
+    }
+  }
+}

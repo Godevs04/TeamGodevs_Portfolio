@@ -119,8 +119,11 @@ export function buildAcademicConfirmationEmailHtml(project: AcademicEmailProject
   const packageInr = project.payment?.amount_agreed_inr ?? COLLEGE_PACKAGE_INR;
   const advanceInr = project.payment?.advance_agreed_inr ?? COLLEGE_ADVANCE_INR;
   const balanceInr = Math.max(0, packageInr - advanceInr);
-  const checkoutHref = academicCheckoutHref(project);
-  const payCta = checkoutHref
+  const advancePaid = project.status !== 'awaiting_advance';
+  const checkoutHref = advancePaid ? null : academicCheckoutHref(project);
+  const payCta = advancePaid
+    ? ''
+    : checkoutHref
     ? `<a href="${escapeHtml(checkoutHref)}"
              style="display:inline-block;padding:14px 24px;border-radius:14px;background:linear-gradient(135deg,#10b981,#059669);color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">
             Pay ${escapeHtml(formatInr(advanceInr))} advance
@@ -154,9 +157,15 @@ export function buildAcademicConfirmationEmailHtml(project: AcademicEmailProject
       </tr>
     </table>
     <p style="margin:20px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#475569;">
-      Pay the <strong style="color:#0f172a;">${escapeHtml(formatInr(advanceInr))} advance</strong> to lock your slot — that is when we put your project on the delivery track for the review / viva dates you shared. Package total is ${escapeHtml(formatInr(packageInr))} (${escapeHtml(formatInr(balanceInr))} due before handover).
+      ${
+        advancePaid
+          ? `Your <strong style="color:#0f172a;">${escapeHtml(formatInr(advanceInr))} advance</strong> is paid and your slot is locked. We will schedule delivery against the review / viva dates you shared. Package total is ${escapeHtml(formatInr(packageInr))} (${escapeHtml(formatInr(balanceInr))} due before handover).`
+          : `Pay the <strong style="color:#0f172a;">${escapeHtml(formatInr(advanceInr))} advance</strong> to lock your slot — that is when we put your project on the delivery track for the review / viva dates you shared. Package total is ${escapeHtml(formatInr(packageInr))} (${escapeHtml(formatInr(balanceInr))} due before handover).`
+      }
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+    ${
+      payCta
+        ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
       <tr>
         <td>
           ${payCta}
@@ -165,14 +174,20 @@ export function buildAcademicConfirmationEmailHtml(project: AcademicEmailProject
     </table>
     <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#64748b;">
       Keep this email — the button reopens your secure advance checkout if you closed the payment tab.
-    </p>
+    </p>`
+        : ''
+    }
   `;
 
   return renderEmailLayout({
-    preheader: `Thanks ${name} — pay ${formatInr(advanceInr)} advance to lock your college project slot.`,
-    eyebrow: 'Intake confirmed',
+    preheader: advancePaid
+      ? `Thanks ${name} — your ${formatInr(advanceInr)} advance is paid and your college project slot is locked.`
+      : `Thanks ${name} — pay ${formatInr(advanceInr)} advance to lock your college project slot.`,
+    eyebrow: advancePaid ? 'Advance paid' : 'Intake confirmed',
     headline: `Thanks, ${name}!`,
-    intro: `Your college project intake is with <strong style="color:#0f172a;">TeamGoDevs</strong>. Pay the advance to lock your slot — a teammate will then review titles, guide approval, and review dates.`,
+    intro: advancePaid
+      ? `Your college project is with <strong style="color:#0f172a;">TeamGoDevs</strong>. The advance is paid, so a teammate will review titles, guide approval, and review dates.`
+      : `Your college project intake is with <strong style="color:#0f172a;">TeamGoDevs</strong>. Pay the advance to lock your slot — a teammate will then review titles, guide approval, and review dates.`,
     body,
     accent: 'emerald',
     footerNote: `You received this because you submitted the college intake form on

@@ -21,6 +21,7 @@ export type CreateOrderRequest = {
   referralCode?: string;
   enrollmentId?: string;
   academicProjectId?: string;
+  academicCheckoutDraftId?: string;
   checkoutKey?: string;
 };
 
@@ -36,6 +37,7 @@ export type CreateOrderResponse = {
   referral_code: string | null;
   enrollment_id: string | null;
   academic_project_id?: string | null;
+  academic_checkout_draft_id?: string | null;
   reused: boolean;
 };
 
@@ -91,6 +93,26 @@ export const createPaymentOrder = (payload: CreateOrderRequest) =>
 
 export const verifyPayment = (payload: RazorpaySuccessResponse) =>
   apiRequest<VerifyPaymentResponse>('/api/verify-payment', { method: 'POST', json: payload });
+
+export type ReconcilePaymentRequest = {
+  razorpay_order_id: string;
+  checkoutKey: string;
+  academicProjectId?: string;
+  academicCheckoutDraftId?: string;
+};
+
+export type ReconcilePaymentResponse = {
+  ok: true;
+  paid: boolean;
+  order_id: string;
+  payment_id: string | null;
+  receipt: string | null;
+  invoice_token: string | null;
+  academic_project_id: string | null;
+};
+
+export const reconcilePayment = (payload: ReconcilePaymentRequest) =>
+  apiRequest<ReconcilePaymentResponse>('/api/reconcile-payment', { method: 'POST', json: payload });
 
 export const validateReferralCode = (payload: ValidateReferralRequest) =>
   apiRequest<ValidateReferralResponse>('/api/validate-referral', { method: 'POST', json: payload });

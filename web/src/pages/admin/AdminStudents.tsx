@@ -17,6 +17,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
 import {
+  bulkDeleteAdminEnrollments,
+  deleteAdminEnrollment,
   downloadAdminInvoice,
   exportAdminEnrollmentsCsv,
   fetchAdminEnrollment,
@@ -33,6 +35,13 @@ import {
   CopyButton,
   StatusBadge,
 } from '@/pages/admin/admin-ui';
+import {
+  AdminBulkDeleteBar,
+  AdminDeleteConfirm,
+  AdminRowDeleteButton,
+  AdminSelectCheckbox,
+  useAdminSelection,
+} from '@/pages/admin/admin-delete-ui';
 import { formatWhen, statusLabel } from '@/pages/admin/admin-utils';
 
 const STATUS_OPTIONS = [
@@ -58,6 +67,10 @@ const AdminStudents = () => {
   const [detail, setDetail] = useState<AdminEnrollment | null>(null);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
+  const visibleIds = useMemo(() => items.map((item) => item.enrollment_id), [items]);
+  const selection = useAdminSelection(visibleIds);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +145,31 @@ const AdminStudents = () => {
       toast.error(error instanceof ApiError ? error.message : 'Could not save notes.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteIds || pendingDeleteIds.length === 0) return;
+    setDeleting(true);
+    try {
+      if (pendingDeleteIds.length === 1) {
+        await deleteAdminEnrollment(pendingDeleteIds[0]);
+      } else {
+        await bulkDeleteAdminEnrollments(pendingDeleteIds);
+      }
+      toast.success(
+        pendingDeleteIds.length === 1
+          ? 'Student record deleted'
+          : `${pendingDeleteIds.length} student records deleted`
+      );
+      if (selectedId && pendingDeleteIds.includes(selectedId)) closeDetail();
+      selection.clear();
+      setPendingDeleteIds(null);
+      void load();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Could not delete student records.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -222,29 +260,45 @@ const AdminStudents = () => {
         </div>
       </AdminPanel>
 
+      <AdminBulkDeleteBar
+        count={selection.selected.length}
+        noun="student"
+        disabled={deleting}
+        onDelete={() => setPendingDeleteIds(selection.selected)}
+        onClear={selection.clear}
+      />
+
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
               <tr>
+                <th className="px-4 py-3 font-semibold">
+                  <AdminSelectCheckbox
+                    checked={selection.allSelected}
+                    onCheckedChange={selection.toggleAll}
+                    label="Select all students"
+                  />
+                </th>
                 <th className="px-4 py-3 font-semibold">Student</th>
                 <th className="px-4 py-3 font-semibold">College</th>
                 <th className="px-4 py-3 font-semibold">Project</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Amount</th>
                 <th className="px-4 py-3 font-semibold">Created</th>
+                <th className="px-4 py-3 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
                     Loading students…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
                     No students match this filter.
                   </td>
                 </tr>
@@ -255,6 +309,13 @@ const AdminStudents = () => {
                     className="cursor-pointer border-t border-emerald-900/5 transition hover:bg-emerald-50/60"
                     onClick={() => openDetail(item.enrollment_id)}
                   >
+                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                      <AdminSelectCheckbox
+                        checked={selection.selectedSet.has(item.enrollment_id)}
+                        onCheckedChange={() => selection.toggle(item.enrollment_id)}
+                        label={`Select ${item.student.name}`}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <Avatar name={item.student.name} />
@@ -279,6 +340,12 @@ const AdminStudents = () => {
                       {item.amount_paise != null ? formatINR(Math.round(item.amount_paise / 100)) : '—'}
                     </td>
                     <td className="px-4 py-3 text-emerald-900/50">{formatWhen(item.created_at)}</td>
+                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                      <AdminRowDeleteButton
+                        disabled={deleting}
+                        onClick={() => setPendingDeleteIds([item.enrollment_id])}
+                      />
+                    </td>
                   </tr>
                 ))
               )}
@@ -478,11 +545,31 @@ const AdminStudents = () => {
                     </Button>
                   </>
                 )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50"
+                  disabled={busy || deleting}
+                  onClick={() => setPendingDeleteIds([detail.enrollment_id])}
+                >
+                  Delete
+                </Button>
               </div>
             </div>
           </aside>
         </div>
       )}
+
+      <AdminDeleteConfirm
+        open={pendingDeleteIds != null}
+        count={pendingDeleteIds?.length ?? 0}
+        noun="student"
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setPendingDeleteIds(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 };

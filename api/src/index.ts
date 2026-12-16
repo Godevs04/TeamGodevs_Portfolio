@@ -22,6 +22,10 @@ async function main() {
     console.warn(
       'RAZORPAY_WEBHOOK_SECRET not set — paid state depends on browser verify-payment only.'
     );
+  } else if (/^https?:\/\//i.test(env.razorpayWebhookSecret)) {
+    console.error(
+      'RAZORPAY_WEBHOOK_SECRET looks like a URL. Use the webhook signing secret from Razorpay Dashboard → Settings → Webhooks. Captured payments will be recovered by Razorpay reconciliation until this is fixed.'
+    );
   }
 
   if (!env.tokenSigningSecret && !env.adminSessionSecret) {

@@ -2,6 +2,9 @@ import { Router } from 'express';
 import {
   adminCreateReferralHandler,
   adminDashboardHandler,
+  adminBulkDeleteEnrollmentsHandler,
+  adminBulkDeleteReferralsHandler,
+  adminDeleteEnrollmentHandler,
   adminDeleteReferralHandler,
   adminDownloadInvoiceHandler,
   adminExportEnrollmentsHandler,
@@ -17,6 +20,8 @@ import {
 } from '../controllers/admin.controller.js';
 import {
   academicAbstractUpload,
+  adminBulkDeleteAcademicProjectsHandler,
+  adminDeleteAcademicProjectHandler,
   adminDownloadAcademicAbstractHandler,
   adminDownloadAcademicInvoiceHandler,
   adminExportAcademicProjectsHandler,
@@ -24,7 +29,9 @@ import {
   adminListAcademicProjectsHandler,
   adminResendAcademicInvoiceHandler,
   adminUpdateAcademicProjectHandler,
+  createAcademicCheckoutHandler,
   createAcademicProjectHandler,
+  getAcademicCheckoutHandler,
   getAcademicProjectCheckoutHandler,
 } from '../controllers/academic-project.controller.js';
 import { submitContact } from '../controllers/contact.controller.js';
@@ -41,6 +48,7 @@ import {
   downloadInvoiceHandler,
   getOrderHandler,
   paymentFailedHandler,
+  reconcilePaymentHandler,
   validateReferralHandler,
   verifyPaymentHandler,
 } from '../controllers/payment.controller.js';
@@ -55,6 +63,30 @@ apiRouter.get('/health', getHealth);
 
 apiRouter.get('/geo', getGeo);
 apiRouter.post('/contact', contactLimiter, submitContact);
+
+apiRouter.post(
+  '/academic-projects/checkout',
+  contactLimiter,
+  (req: Request, res: Response, next: NextFunction) => {
+    academicAbstractUpload(req, res, (error: unknown) => {
+      if (!error) {
+        next();
+        return;
+      }
+      if (error instanceof HttpError) {
+        next(error);
+        return;
+      }
+      const message =
+        typeof error === 'object' && error && 'code' in error && (error as { code?: string }).code === 'LIMIT_FILE_SIZE'
+          ? 'Abstract PDF must be 5 MB or smaller.'
+          : 'Could not process the uploaded file.';
+      next(new HttpError(400, message));
+    });
+  },
+  createAcademicCheckoutHandler
+);
+apiRouter.get('/academic-checkout/:id', paymentLimiter, getAcademicCheckoutHandler);
 
 apiRouter.post(
   '/academic-projects',
@@ -84,6 +116,7 @@ apiRouter.get('/offers', listLaunchOffers);
 apiRouter.post('/validate-referral', paymentLimiter, validateReferralHandler);
 apiRouter.post('/create-order', paymentLimiter, createOrderHandler);
 apiRouter.post('/verify-payment', paymentLimiter, verifyPaymentHandler);
+apiRouter.post('/reconcile-payment', paymentLimiter, reconcilePaymentHandler);
 apiRouter.post('/payment-failed', paymentLimiter, paymentFailedHandler);
 apiRouter.get('/orders/:orderId', paymentLimiter, getOrderHandler);
 apiRouter.get('/orders/:orderId/invoice.pdf', paymentLimiter, downloadInvoiceHandler);
@@ -98,20 +131,25 @@ apiRouter.get('/admin/me', adminMeHandler);
 apiRouter.get('/admin/dashboard', requireAdmin, adminDashboardHandler);
 apiRouter.get('/admin/enrollments', requireAdmin, adminListEnrollmentsHandler);
 apiRouter.get('/admin/enrollments/export.csv', requireAdmin, adminExportEnrollmentsHandler);
+apiRouter.post('/admin/enrollments/bulk-delete', requireAdmin, adminBulkDeleteEnrollmentsHandler);
 apiRouter.get('/admin/enrollments/:id', requireAdmin, adminGetEnrollmentHandler);
 apiRouter.patch('/admin/enrollments/:id', requireAdmin, adminUpdateEnrollmentHandler);
+apiRouter.delete('/admin/enrollments/:id', requireAdmin, adminDeleteEnrollmentHandler);
 apiRouter.post('/admin/enrollments/:id/resend-invoice', requireAdmin, adminResendInvoiceHandler);
 apiRouter.get('/admin/enrollments/:id/invoice.pdf', requireAdmin, adminDownloadInvoiceHandler);
 
 apiRouter.get('/admin/referrals', requireAdmin, adminListReferralsHandler);
 apiRouter.post('/admin/referrals', requireAdmin, adminCreateReferralHandler);
 apiRouter.patch('/admin/referrals/:code', requireAdmin, adminUpdateReferralHandler);
+apiRouter.post('/admin/referrals/bulk-delete', requireAdmin, adminBulkDeleteReferralsHandler);
 apiRouter.delete('/admin/referrals/:code', requireAdmin, adminDeleteReferralHandler);
 
 apiRouter.get('/admin/academic-projects', requireAdmin, adminListAcademicProjectsHandler);
 apiRouter.get('/admin/academic-projects/export.csv', requireAdmin, adminExportAcademicProjectsHandler);
+apiRouter.post('/admin/academic-projects/bulk-delete', requireAdmin, adminBulkDeleteAcademicProjectsHandler);
 apiRouter.get('/admin/academic-projects/:id', requireAdmin, adminGetAcademicProjectHandler);
 apiRouter.patch('/admin/academic-projects/:id', requireAdmin, adminUpdateAcademicProjectHandler);
+apiRouter.delete('/admin/academic-projects/:id', requireAdmin, adminDeleteAcademicProjectHandler);
 apiRouter.get(
   '/admin/academic-projects/:id/abstract',
   requireAdmin,

@@ -138,6 +138,17 @@ export const resendAdminInvoice = (id: string) =>
 export const downloadAdminInvoice = (id: string) =>
   adminRequest<Blob>(`/api/admin/enrollments/${encodeURIComponent(id)}/invoice.pdf`);
 
+export const deleteAdminEnrollment = (id: string) =>
+  adminRequest<{ ok: true; deleted: number }>(`/api/admin/enrollments/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+
+export const bulkDeleteAdminEnrollments = (ids: string[]) =>
+  adminRequest<{ ok: true; deleted: number }>('/api/admin/enrollments/bulk-delete', {
+    method: 'POST',
+    json: { ids },
+  });
+
 export type AdminReferral = {
   code: string;
   label: string;
@@ -191,6 +202,12 @@ export const updateAdminReferral = (code: string, payload: PatchAdminReferral) =
 export const deleteAdminReferral = (code: string) =>
   adminRequest<{ ok: true }>(`/api/admin/referrals/${encodeURIComponent(code)}`, {
     method: 'DELETE',
+  });
+
+export const bulkDeleteAdminReferrals = (codes: string[]) =>
+  adminRequest<{ ok: true; deleted: number }>('/api/admin/referrals/bulk-delete', {
+    method: 'POST',
+    json: { codes },
   });
 
 export type AdminAcademicProject = {
@@ -323,4 +340,15 @@ export const downloadAdminAcademicInvoice = (id: string) =>
 export const resendAdminAcademicInvoice = (id: string) =>
   adminRequest<{ ok: true }>(`/api/admin/academic-projects/${encodeURIComponent(id)}/resend-invoice`, {
     method: 'POST',
+  });
+
+export const deleteAdminAcademicProject = (id: string) =>
+  adminRequest<{ ok: true; deleted: number }>(`/api/admin/academic-projects/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+
+export const bulkDeleteAdminAcademicProjects = (ids: string[]) =>
+  adminRequest<{ ok: true; deleted: number }>('/api/admin/academic-projects/bulk-delete', {
+    method: 'POST',
+    json: { ids },
   });

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
 import {
+  bulkDeleteAdminAcademicProjects,
+  bulkDeleteAdminEnrollments,
   fetchAdminAcademicProjects,
   fetchAdminEnrollments,
   updateAdminAcademicProject,
@@ -20,6 +22,13 @@ import {
   Avatar,
   StatusBadge,
 } from '@/pages/admin/admin-ui';
+import {
+  AdminBulkDeleteBar,
+  AdminDeleteConfirm,
+  AdminRowDeleteButton,
+  AdminSelectCheckbox,
+  useAdminSelection,
+} from '@/pages/admin/admin-delete-ui';
 import { statusLabel } from '@/pages/admin/admin-utils';
 import { useAdminLiveRefresh } from '@/hooks/use-admin-live-refresh';
 
@@ -69,6 +78,8 @@ const AdminPipeline = () => {
   const [academic, setAcademic] = useState<AdminAcademicProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [pendingDeleteKeys, setPendingDeleteKeys] = useState<string[] | null>(null);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
@@ -113,6 +124,42 @@ const AdminPipeline = () => {
     }
     return map;
   }, [academic]);
+
+  const visibleIds = useMemo(
+    () => [
+      ...enrollments.map((item) => `enrollment:${item.enrollment_id}`),
+      ...academic.map((item) => `academic:${item.id}`),
+    ],
+    [enrollments, academic]
+  );
+  const selection = useAdminSelection(visibleIds);
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteKeys || pendingDeleteKeys.length === 0) return;
+    const enrollmentIds = pendingDeleteKeys
+      .filter((key) => key.startsWith('enrollment:'))
+      .map((key) => key.slice('enrollment:'.length));
+    const academicIds = pendingDeleteKeys
+      .filter((key) => key.startsWith('academic:'))
+      .map((key) => key.slice('academic:'.length));
+    setDeleting(true);
+    try {
+      if (enrollmentIds.length > 0) await bulkDeleteAdminEnrollments(enrollmentIds);
+      if (academicIds.length > 0) await bulkDeleteAdminAcademicProjects(academicIds);
+      toast.success(
+        pendingDeleteKeys.length === 1
+          ? 'Pipeline record deleted'
+          : `${pendingDeleteKeys.length} pipeline records deleted`
+      );
+      selection.clear();
+      setPendingDeleteKeys(null);
+      void load();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Could not delete pipeline records.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const moveEnrollment = async (id: string, next: string) => {
     setBusyId(id);
@@ -171,6 +218,14 @@ const AdminPipeline = () => {
         }
       />
 
+      <AdminBulkDeleteBar
+        count={selection.selected.length}
+        noun="pipeline record"
+        disabled={deleting}
+        onDelete={() => setPendingDeleteKeys(selection.selected)}
+        onClear={selection.clear}
+      />
+
       {loading ? (
         <p className="text-sm text-emerald-900/50">Loading board…</p>
       ) : (
@@ -209,6 +264,11 @@ const AdminPipeline = () => {
                         className="rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-3 shadow-sm"
                       >
                         <div className="flex items-start gap-2.5">
+                          <AdminSelectCheckbox
+                            checked={selection.selectedSet.has(`enrollment:${item.enrollment_id}`)}
+                            onCheckedChange={() => selection.toggle(`enrollment:${item.enrollment_id}`)}
+                            label={`Select ${item.student.name}`}
+                          />
                           <Avatar name={item.student.name} />
                           <div className="min-w-0 flex-1">
                             <Link
@@ -225,21 +285,23 @@ const AdminPipeline = () => {
                             </p>
                           </div>
                         </div>
-                        {column.next.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5">
-                            {column.next.map((next) => (
-                              <button
-                                key={next}
-                                type="button"
-                                disabled={busyId === item.enrollment_id}
-                                onClick={() => void moveEnrollment(item.enrollment_id, next)}
-                                className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
-                              >
-                                → {statusLabel(next)}
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                          {column.next.map((next) => (
+                            <button
+                              key={next}
+                              type="button"
+                              disabled={busyId === item.enrollment_id}
+                              onClick={() => void moveEnrollment(item.enrollment_id, next)}
+                              className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
+                            >
+                              → {statusLabel(next)}
+                            </button>
+                          ))}
+                          <AdminRowDeleteButton
+                            disabled={deleting}
+                            onClick={() => setPendingDeleteKeys([`enrollment:${item.enrollment_id}`])}
+                          />
+                        </div>
                       </div>
                     ))}
                     {(enrollGrouped[column.id] ?? []).length === 0 && (
@@ -286,6 +348,11 @@ const AdminPipeline = () => {
                         className="rounded-2xl border border-emerald-900/8 bg-[#f7fbf9] p-3 shadow-sm"
                       >
                         <div className="flex items-start gap-2.5">
+                          <AdminSelectCheckbox
+                            checked={selection.selectedSet.has(`academic:${item.id}`)}
+                            onCheckedChange={() => selection.toggle(`academic:${item.id}`)}
+                            label={`Select ${item.student.name}`}
+                          />
                           <Avatar name={item.student.name} />
                           <div className="min-w-0 flex-1">
                             <Link
@@ -307,32 +374,34 @@ const AdminPipeline = () => {
                             </p>
                           </div>
                         </div>
-                        {column.next.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5">
-                            {column.next.map((next) => {
-                              const needsAdvance =
-                                next !== 'awaiting_advance' &&
-                                next !== 'cancelled' &&
-                                !item.payment.advance_paid;
-                              return (
-                                <button
-                                  key={next}
-                                  type="button"
-                                  disabled={busyId === item.id || needsAdvance}
-                                  title={
-                                    needsAdvance
-                                      ? 'Advance must be paid before moving into the pipeline'
-                                      : undefined
-                                  }
-                                  onClick={() => void moveAcademic(item.id, next)}
-                                  className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
-                                >
-                                  → {statusLabel(next)}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                          {column.next.map((next) => {
+                            const needsAdvance =
+                              next !== 'awaiting_advance' &&
+                              next !== 'cancelled' &&
+                              !item.payment.advance_paid;
+                            return (
+                              <button
+                                key={next}
+                                type="button"
+                                disabled={busyId === item.id || needsAdvance}
+                                title={
+                                  needsAdvance
+                                    ? 'Advance must be paid before moving into the pipeline'
+                                    : undefined
+                                }
+                                onClick={() => void moveAcademic(item.id, next)}
+                                className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold capitalize text-emerald-800 ring-1 ring-emerald-900/10 transition hover:bg-emerald-700 hover:text-white disabled:opacity-40"
+                              >
+                                → {statusLabel(next)}
+                              </button>
+                            );
+                          })}
+                          <AdminRowDeleteButton
+                            disabled={deleting}
+                            onClick={() => setPendingDeleteKeys([`academic:${item.id}`])}
+                          />
+                        </div>
                       </div>
                     ))}
                     {(academicGrouped[column.id] ?? []).length === 0 && (
@@ -347,6 +416,17 @@ const AdminPipeline = () => {
           </section>
         </>
       )}
+
+      <AdminDeleteConfirm
+        open={pendingDeleteKeys != null}
+        count={pendingDeleteKeys?.length ?? 0}
+        noun="pipeline record"
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setPendingDeleteKeys(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 };

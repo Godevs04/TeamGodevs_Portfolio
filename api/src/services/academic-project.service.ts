@@ -40,6 +40,16 @@ export type AbstractUpload = {
   buffer: Buffer;
 };
 
+export type StoredAbstractMeta = {
+  filename: string;
+  contentType: string;
+  size: number;
+  storageKey: string | null;
+  storageProvider: 'cloudinary' | 'local' | 'mongo' | null;
+  storageUrl: string | null;
+  data: Buffer | null;
+};
+
 export type AcademicProjectPublicView = {
   id: string;
   checkout_key: string | null;
@@ -149,7 +159,7 @@ function paymentSnapshot(doc: AcademicProjectDoc) {
   };
 }
 
-function toPublicView(doc: AcademicProjectDoc): AcademicProjectPublicView {
+export function toPublicView(doc: AcademicProjectDoc): AcademicProjectPublicView {
   const student = doc.student!;
   const project = doc.project!;
   return {
@@ -230,6 +240,31 @@ function validateAbstract(file: AbstractUpload | null | undefined): AbstractUplo
   return file;
 }
 
+/** Validate and persist an optional abstract PDF for intake / checkout drafts. */
+export async function storeAcademicAbstract(
+  abstract: AbstractUpload | null | undefined
+): Promise<StoredAbstractMeta | null> {
+  const abstractFile = validateAbstract(abstract);
+  if (!abstractFile) return null;
+
+  const stored = await putAbstractObject({
+    filename: abstractFile.filename,
+    contentType: 'application/pdf',
+    buffer: abstractFile.buffer,
+  });
+  const keepInMongo = stored.provider === 'mongo';
+  return {
+    filename: stored.filename.slice(0, 180),
+    contentType: stored.contentType,
+    size: stored.size,
+    // Mongo fallback is read from `data`; a storage key would skip that path.
+    storageKey: keepInMongo ? null : stored.key,
+    storageProvider: stored.provider,
+    storageUrl: keepInMongo ? null : stored.url ?? null,
+    data: keepInMongo ? stored.buffer ?? abstractFile.buffer : null,
+  };
+}
+
 export async function createAcademicProject(
   body: unknown,
   meta: VisitorMeta,
@@ -302,35 +337,7 @@ export async function createAcademicProject(
     throw new HttpError(503, 'Intake is temporarily unavailable. Please try again shortly.');
   }
 
-  const abstractFile = validateAbstract(abstract);
-  let abstractMeta: {
-    filename: string;
-    contentType: string;
-    size: number;
-    storageKey: string | null;
-    storageProvider: 'cloudinary' | 'local' | 'mongo' | null;
-    storageUrl: string | null;
-    data: Buffer | null;
-  } | null = null;
-
-  if (abstractFile) {
-    const stored = await putAbstractObject({
-      filename: abstractFile.filename,
-      contentType: 'application/pdf',
-      buffer: abstractFile.buffer,
-    });
-    const keepInMongo = stored.provider === 'mongo';
-    abstractMeta = {
-      filename: stored.filename.slice(0, 180),
-      contentType: stored.contentType,
-      size: stored.size,
-      // Mongo fallback is read from `data`; a storage key would skip that path.
-      storageKey: keepInMongo ? null : stored.key,
-      storageProvider: stored.provider,
-      storageUrl: keepInMongo ? null : stored.url ?? null,
-      data: keepInMongo ? stored.buffer ?? abstractFile.buffer : null,
-    };
-  }
+  const abstractMeta = await storeAcademicAbstract(abstract);
 
   const created = await AcademicProject.create({
     status: 'awaiting_advance',
@@ -376,23 +383,8 @@ export async function createAcademicProject(
     view.checkout_key = created.checkoutKey ?? mintCheckoutKey();
   }
 
-  if (env.resendApiKey && env.emailPersons.length > 0) {
-    const result = await sendEmails([
-      {
-        to: env.emailPersons,
-        replyTo: view.student.email,
-        subject: `College intake — ${view.student.name} (${view.project.title})`,
-        html: buildAcademicTeamEmailHtml(view),
-      },
-      {
-        to: [view.student.email],
-        subject: 'We received your college project intake — TeamGoDevs',
-        html: buildAcademicConfirmationEmailHtml(view),
-      },
-    ]);
-    if (!result.ok) {
-      console.error('Academic intake email failed:', result.error);
-    }
+  if (env.resendApiKey) {
+    await sendAcademicIntakeEmails(view);
   }
 
   return view;
@@ -542,6 +534,36 @@ export async function getAcademicProjectForCheckout(id: string, checkoutKey: str
     throw new HttpError(404, 'Academic project not found.');
   }
   return toPublicView(doc as unknown as AcademicProjectDoc);
+}
+
+export async function sendAcademicIntakeEmails(view: AcademicProjectPublicView): Promise<void> {
+  if (!env.resendApiKey) return;
+
+  const advancePaid = view.payment.advance_paid || view.status !== 'awaiting_advance';
+  const recipients = [
+    ...(env.emailPersons.length > 0
+      ? [
+          {
+            to: env.emailPersons,
+            replyTo: view.student.email,
+            subject: `College intake — ${view.student.name} (${view.project.title})`,
+            html: buildAcademicTeamEmailHtml(view),
+          },
+        ]
+      : []),
+    {
+      to: [view.student.email],
+      subject: advancePaid
+        ? 'College project slot locked — TeamGoDevs'
+        : 'We received your college project intake — TeamGoDevs',
+      html: buildAcademicConfirmationEmailHtml(view),
+    },
+  ];
+
+  const result = await sendEmails(recipients);
+  if (!result.ok) {
+    console.error('Academic intake email failed:', result.error);
+  }
 }
 
 export async function requireAcademicProjectForPayment(id: string, checkoutKey: string) {

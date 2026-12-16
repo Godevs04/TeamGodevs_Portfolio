@@ -41,17 +41,21 @@ export const createOrderSchema = z
     enrollmentId: z.string().trim().min(1).max(40).optional(),
     /** Links checkout to a college academic intake. */
     academicProjectId: z.string().trim().min(1).max(40).optional(),
+    /** Pending college intake — submission is created only after payment. */
+    academicCheckoutDraftId: z.string().trim().min(1).max(40).optional(),
     checkoutKey: z.string().trim().min(8).max(80).optional(),
   })
   .superRefine((data, ctx) => {
     const hasEnrollment = Boolean(data.enrollmentId);
     const hasAcademic = Boolean(data.academicProjectId);
+    const hasDraft = Boolean(data.academicCheckoutDraftId);
+    const linkedCount = [hasEnrollment, hasAcademic, hasDraft].filter(Boolean).length;
 
-    if (hasEnrollment && hasAcademic) {
+    if (linkedCount > 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['academicProjectId'],
-        message: 'Provide either an enrollment or an academic project, not both.',
+        message: 'Provide only one checkout reference.',
       });
     }
 
@@ -63,23 +67,23 @@ export const createOrderSchema = z
       });
     }
 
-    if (hasAcademic && !data.checkoutKey) {
+    if ((hasAcademic || hasDraft) && !data.checkoutKey) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['checkoutKey'],
-        message: 'Checkout key is required with academic project id.',
+        message: 'Checkout key is required with academic checkout.',
       });
     }
 
-    if (data.checkoutKey && !hasEnrollment && !hasAcademic) {
+    if (data.checkoutKey && !hasEnrollment && !hasAcademic && !hasDraft) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['enrollmentId'],
-        message: 'Enrollment id or academic project id is required with checkout key.',
+        message: 'Enrollment id, academic project id, or checkout draft id is required with checkout key.',
       });
     }
 
-    if (!hasEnrollment && !hasAcademic && !data.customer) {
+    if (!hasEnrollment && !hasAcademic && !hasDraft && !data.customer) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['customer'],
@@ -98,7 +102,7 @@ export const createOrderSchema = z
       return;
     }
 
-    if (data.purpose === 'college-advance' || hasAcademic) {
+    if (data.purpose === 'college-advance' || hasAcademic || hasDraft) {
       return;
     }
 
@@ -144,3 +148,24 @@ export const paymentFailureSchema = z.object({
 });
 
 export type PaymentFailureInput = z.infer<typeof paymentFailureSchema>;
+
+export const reconcilePaymentSchema = z
+  .object({
+    razorpay_order_id: z.string().trim().min(1, 'razorpay_order_id is required'),
+    academicProjectId: z.string().trim().min(1).max(40).optional(),
+    academicCheckoutDraftId: z.string().trim().min(1).max(40).optional(),
+    checkoutKey: z.string().trim().min(8).max(80),
+  })
+  .superRefine((data, ctx) => {
+    const hasAcademic = Boolean(data.academicProjectId);
+    const hasDraft = Boolean(data.academicCheckoutDraftId);
+    if (hasAcademic === hasDraft) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['academicCheckoutDraftId'],
+        message: 'Provide either an academic project or a checkout draft.',
+      });
+    }
+  });
+
+export type ReconcilePaymentInput = z.infer<typeof reconcilePaymentSchema>;

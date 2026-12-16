@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
 import {
+  bulkDeleteAdminAcademicProjects,
+  bulkDeleteAdminEnrollments,
   downloadAdminAcademicInvoice,
   downloadAdminInvoice,
   exportAdminAcademicProjectsCsv,
@@ -26,6 +28,13 @@ import {
   CopyButton,
   StatusBadge,
 } from '@/pages/admin/admin-ui';
+import {
+  AdminBulkDeleteBar,
+  AdminDeleteConfirm,
+  AdminRowDeleteButton,
+  AdminSelectCheckbox,
+  useAdminSelection,
+} from '@/pages/admin/admin-delete-ui';
 import { formatWhen } from '@/pages/admin/admin-utils';
 import { useAdminLiveRefresh } from '@/hooks/use-admin-live-refresh';
 
@@ -56,12 +65,16 @@ type PaymentRow =
       paymentStatus: string;
     };
 
+const paymentRowKey = (row: PaymentRow) => `${row.kind}:${row.id}`;
+
 const AdminPayments = () => {
   const [enrollments, setEnrollments] = useState<AdminEnrollment[]>([]);
   const [academic, setAcademic] = useState<AdminAcademicProject[]>([]);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [pendingDeleteKeys, setPendingDeleteKeys] = useState<string[] | null>(null);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
@@ -75,11 +88,7 @@ const AdminPayments = () => {
       );
       setAcademic(
         academicData.items.filter(
-          (item) =>
-            item.payment.advance_paid ||
-            item.payment.amount_received_inr > 0 ||
-            item.receipt ||
-            item.razorpay_order_id
+          (item) => item.payment.advance_paid || item.payment.amount_received_inr > 0
         )
       );
     } catch (error) {
@@ -142,6 +151,9 @@ const AdminPayments = () => {
     };
   }, [rows, academic.length, enrollments.length]);
 
+  const visibleIds = useMemo(() => rows.map(paymentRowKey), [rows]);
+  const selection = useAdminSelection(visibleIds);
+
   const downloadPdf = async (row: PaymentRow) => {
     setBusyId(row.id);
     try {
@@ -159,6 +171,30 @@ const AdminPayments = () => {
       toast.error(error instanceof ApiError ? error.message : 'Download failed.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteKeys || pendingDeleteKeys.length === 0) return;
+    const selectedRows = rows.filter((row) => pendingDeleteKeys.includes(paymentRowKey(row)));
+    const enrollmentIds = selectedRows.filter((row) => row.kind === 'enrollment').map((row) => row.id);
+    const academicIds = selectedRows.filter((row) => row.kind === 'academic').map((row) => row.id);
+    setDeleting(true);
+    try {
+      if (enrollmentIds.length > 0) await bulkDeleteAdminEnrollments(enrollmentIds);
+      if (academicIds.length > 0) await bulkDeleteAdminAcademicProjects(academicIds);
+      toast.success(
+        selectedRows.length === 1
+          ? 'Payment record deleted'
+          : `${selectedRows.length} payment records deleted`
+      );
+      selection.clear();
+      setPendingDeleteKeys(null);
+      void load();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Could not delete payment records.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -262,11 +298,26 @@ const AdminPayments = () => {
         className="h-11 max-w-lg rounded-xl border-emerald-900/10 bg-white"
       />
 
+      <AdminBulkDeleteBar
+        count={selection.selected.length}
+        noun="payment record"
+        disabled={deleting}
+        onDelete={() => setPendingDeleteKeys(selection.selected)}
+        onClear={selection.clear}
+      />
+
       <AdminPanel className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-emerald-50/90 text-[11px] uppercase tracking-[0.12em] text-emerald-900/45">
               <tr>
+                <th className="px-4 py-3 font-semibold">
+                  <AdminSelectCheckbox
+                    checked={selection.allSelected}
+                    onCheckedChange={selection.toggleAll}
+                    label="Select all payment records"
+                  />
+                </th>
                 <th className="px-4 py-3 font-semibold">Student</th>
                 <th className="px-4 py-3 font-semibold">Source</th>
                 <th className="px-4 py-3 font-semibold">Receipt</th>
@@ -279,19 +330,26 @@ const AdminPayments = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
                     Loading payments…
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-emerald-900/45">
+                  <td colSpan={8} className="px-4 py-12 text-center text-emerald-900/45">
                     No paid records yet.
                   </td>
                 </tr>
               ) : (
                 rows.map((row) => (
                   <tr key={`${row.kind}-${row.id}`} className="border-t border-emerald-900/5">
+                    <td className="px-4 py-3">
+                      <AdminSelectCheckbox
+                        checked={selection.selectedSet.has(paymentRowKey(row))}
+                        onCheckedChange={() => selection.toggle(paymentRowKey(row))}
+                        label={`Select ${row.name}`}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <Avatar name={row.name} />
@@ -354,6 +412,10 @@ const AdminPayments = () => {
                           <Send className="h-3.5 w-3.5" aria-hidden />
                           Email
                         </Button>
+                        <AdminRowDeleteButton
+                          disabled={deleting}
+                          onClick={() => setPendingDeleteKeys([paymentRowKey(row)])}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -363,6 +425,17 @@ const AdminPayments = () => {
           </table>
         </div>
       </AdminPanel>
+
+      <AdminDeleteConfirm
+        open={pendingDeleteKeys != null}
+        count={pendingDeleteKeys?.length ?? 0}
+        noun="payment record"
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setPendingDeleteKeys(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 };

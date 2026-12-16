@@ -420,7 +420,15 @@ const Payment = () => {
         ...(project || enrollment || academic ? {} : { amount: Math.round(Number(form.amount) * 100) }),
         currency: 'INR',
         ...(academicId && checkoutKey
-          ? { academicProjectId: academicId, checkoutKey }
+          ? {
+              academicProjectId: academicId,
+              checkoutKey,
+              customer: {
+                name: form.name.trim(),
+                email: form.email.trim(),
+                phone: form.phone.trim(),
+              },
+            }
           : enrollmentId && checkoutKey
             ? { enrollmentId, checkoutKey }
             : {

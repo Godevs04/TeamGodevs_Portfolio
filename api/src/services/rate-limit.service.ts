@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { isDatabaseReady } from '../config/db.js';
+import { AcademicCheckoutDraft } from '../models/AcademicCheckoutDraft.js';
 import { AcademicProject } from '../models/AcademicProject.js';
 import { ContactInquiry } from '../models/ContactInquiry.js';
 
@@ -75,10 +76,22 @@ export async function checkAcademicRateLimit(
 
   try {
     if (ipAddress) {
-      const [hourCount, dayCount] = await Promise.all([
+      const [hourProjects, dayProjects, hourDrafts, dayDrafts] = await Promise.all([
         AcademicProject.countDocuments({ ipAddress, createdAt: { $gte: since(HOUR_MS) } }),
         AcademicProject.countDocuments({ ipAddress, createdAt: { $gte: since(24 * HOUR_MS) } }),
+        AcademicCheckoutDraft.countDocuments({
+          ipAddress,
+          status: { $ne: 'paid' },
+          createdAt: { $gte: since(HOUR_MS) },
+        }),
+        AcademicCheckoutDraft.countDocuments({
+          ipAddress,
+          status: { $ne: 'paid' },
+          createdAt: { $gte: since(24 * HOUR_MS) },
+        }),
       ]);
+      const hourCount = hourProjects + hourDrafts;
+      const dayCount = dayProjects + dayDrafts;
 
       if (hourCount >= perHour) {
         return {
@@ -95,10 +108,18 @@ export async function checkAcademicRateLimit(
       }
     }
 
-    const emailHourCount = await AcademicProject.countDocuments({
-      'student.email': email.toLowerCase(),
-      createdAt: { $gte: since(HOUR_MS) },
-    });
+    const [emailProjects, emailDrafts] = await Promise.all([
+      AcademicProject.countDocuments({
+        'student.email': email.toLowerCase(),
+        createdAt: { $gte: since(HOUR_MS) },
+      }),
+      AcademicCheckoutDraft.countDocuments({
+        'student.email': email.toLowerCase(),
+        status: { $ne: 'paid' },
+        createdAt: { $gte: since(HOUR_MS) },
+      }),
+    ]);
+    const emailHourCount = emailProjects + emailDrafts;
 
     if (emailHourCount >= perHour) {
       return {

@@ -17,7 +17,12 @@ import {
   listEnrollmentsAdmin,
   updateEnrollmentAdmin,
 } from '../services/enrollment.service.js';
+import {
+  deleteEnrollmentsAdmin,
+  deleteReferralsAdmin,
+} from '../services/admin-delete.service.js';
 import { getInvoicePdfForOrder, resendInvoiceEmail } from '../services/payment.service.js';
+import { adminBulkCodesSchema, adminBulkIdsSchema } from '../validators/admin-delete.schema.js';
 import {
   createReferralAdmin,
   deleteReferralAdmin,
@@ -65,6 +70,8 @@ export async function adminMeHandler(req: Request, res: Response) {
 }
 
 export async function adminDashboardHandler(_req: Request, res: Response) {
+  const { reconcileRecentCollegePayments } = await import('../services/payment.service.js');
+  await reconcileRecentCollegePayments();
   const stats = await getAdminDashboardStats();
   res.status(200).json({ ok: true, stats });
 }
@@ -94,6 +101,17 @@ export async function adminUpdateEnrollmentHandler(req: Request, res: Response) 
   const input = updateEnrollmentAdminSchema.parse(req.body);
   const enrollment = await updateEnrollmentAdmin(String(req.params.id), input);
   res.status(200).json({ ok: true, enrollment });
+}
+
+export async function adminDeleteEnrollmentHandler(req: Request, res: Response) {
+  const result = await deleteEnrollmentsAdmin([String(req.params.id)]);
+  res.status(200).json({ ok: true, ...result });
+}
+
+export async function adminBulkDeleteEnrollmentsHandler(req: Request, res: Response) {
+  const input = adminBulkIdsSchema.parse(req.body);
+  const result = await deleteEnrollmentsAdmin(input.ids);
+  res.status(200).json({ ok: true, ...result });
 }
 
 export async function adminExportEnrollmentsHandler(req: Request, res: Response) {
@@ -152,6 +170,12 @@ export async function adminUpdateReferralHandler(req: Request, res: Response) {
   const input = patchReferralAdminSchema.parse(req.body);
   const referral = await updateReferralAdmin(String(req.params.code), input);
   res.status(200).json({ ok: true, referral });
+}
+
+export async function adminBulkDeleteReferralsHandler(req: Request, res: Response) {
+  const input = adminBulkCodesSchema.parse(req.body);
+  const result = await deleteReferralsAdmin(input.codes);
+  res.status(200).json({ ok: true, ...result });
 }
 
 export async function adminDeleteReferralHandler(req: Request, res: Response) {

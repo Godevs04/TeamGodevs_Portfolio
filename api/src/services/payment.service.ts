@@ -13,6 +13,7 @@ import {
 } from '../constants/catalog.js';
 import { COLLEGE_ADVANCE_INR } from '../constants/college-pricing.js';
 import type { AppliedReferral } from '../constants/referrals.js';
+import { AcademicCheckoutDraft } from '../models/AcademicCheckoutDraft.js';
 import { AcademicProject } from '../models/AcademicProject.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Order, type OrderDoc } from '../models/Order.js';
@@ -28,10 +29,18 @@ import { createInvoiceDownloadToken } from '../utils/signed-token.js';
 import type {
   CreateOrderInput,
   PaymentFailureInput,
+  ReconcilePaymentInput,
   ValidateReferralInput,
   VerifyPaymentInput,
 } from '../validators/payment.schema.js';
 import {
+  attachOrderToAcademicCheckoutDraft,
+  fulfillAcademicCheckoutOnPaid,
+  getAcademicCheckoutDraft,
+  requireAcademicCheckoutDraftForPayment,
+} from './academic-checkout.service.js';
+import {
+  getAcademicProjectForCheckout,
   requireAcademicProjectForPayment,
   syncAcademicAdvancePaid,
 } from './academic-project.service.js';
@@ -57,6 +66,7 @@ export type CreateOrderResult = {
   referral_code: string | null;
   enrollment_id: string | null;
   academic_project_id: string | null;
+  academic_checkout_draft_id: string | null;
   reused: boolean;
 };
 
@@ -242,6 +252,16 @@ async function findReusableAcademicOrder(
   }).sort({ createdAt: -1 });
 }
 
+async function findReusableDraftOrder(academicCheckoutDraftId: string, amount: number) {
+  const cutoff = new Date(Date.now() - env.orderReuseTtlMinutes * 60 * 1000);
+  return Order.findOne({
+    academicCheckoutDraftId,
+    status: { $in: ['created', 'failed'] },
+    amount,
+    createdAt: { $gte: cutoff },
+  }).sort({ createdAt: -1 });
+}
+
 export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): Promise<CreateOrderResult> {
   if (!isDatabaseReady()) {
     throw new HttpError(503, 'Payment is temporarily unavailable. Please try again shortly.');
@@ -249,6 +269,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
 
   let enrollmentId: string | null = null;
   let academicProjectId: string | null = null;
+  let academicCheckoutDraftId: string | null = null;
   let customer: ResolvedCustomer;
   let projectId: string | null = input.item?.id ?? null;
   let notes = input.notes ?? null;
@@ -303,6 +324,37 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         code: 'ADVANCE',
       },
     };
+  } else if (input.academicCheckoutDraftId && input.checkoutKey) {
+    const draft = await requireAcademicCheckoutDraftForPayment(input.academicCheckoutDraftId, input.checkoutKey);
+    const student = draft.student!;
+    const project = draft.project!;
+    academicCheckoutDraftId = String(draft._id);
+    purpose = 'college-advance';
+    const advanceInr = draft.payment?.advanceAgreedInr ?? COLLEGE_ADVANCE_INR;
+    const advancePaise = Math.round(advanceInr * 100);
+    customer = {
+      name: student.name,
+      email: student.email,
+      phone: student.phone,
+      college: [student.college, student.course, student.yearOrSemester].filter(Boolean).join(' · '),
+      notes: draft.notes ?? null,
+    };
+    notes = [
+      `College advance for: ${project.title}`,
+      draft.notes ? `Notes: ${draft.notes}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    pricedInput = {
+      ...input,
+      purpose: 'college-advance',
+      amount: advancePaise,
+      item: {
+        id: String(draft._id),
+        name: `Advance — ${project.title}`.slice(0, 200),
+        code: 'ADVANCE',
+      },
+    };
   } else if (input.customer) {
     customer = input.customer;
   } else {
@@ -351,6 +403,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         referral_code: reusable.referralCode ?? null,
         enrollment_id: enrollmentId,
         academic_project_id: null,
+        academic_checkout_draft_id: null,
         reused: true,
       };
     }
@@ -380,6 +433,33 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         referral_code: reusable.referralCode ?? null,
         enrollment_id: null,
         academic_project_id: academicProjectId,
+        academic_checkout_draft_id: null,
+        reused: true,
+      };
+    }
+  }
+
+  if (academicCheckoutDraftId && isDatabaseReady()) {
+    const reusable = await findReusableDraftOrder(academicCheckoutDraftId, amount);
+    if (reusable) {
+      await attachOrderToAcademicCheckoutDraft({
+        draftId: academicCheckoutDraftId,
+        orderMongoId: reusable._id,
+        razorpayOrderId: reusable.razorpayOrderId,
+        receipt: reusable.receipt,
+      });
+      return {
+        order_id: reusable.razorpayOrderId,
+        amount: reusable.amount,
+        currency: reusable.currency,
+        receipt: reusable.receipt,
+        key_id: env.razorpayKeyId as string,
+        subtotal: reusable.subtotal ?? reusable.amount,
+        discount: reusable.discountPaise ?? 0,
+        referral_code: reusable.referralCode ?? null,
+        enrollment_id: null,
+        academic_project_id: null,
+        academic_checkout_draft_id: academicCheckoutDraftId,
         reused: true,
       };
     }
@@ -410,6 +490,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         discount_paise: note(String(discount)),
         enrollment_id: note(enrollmentId),
         academic_project_id: note(academicProjectId),
+        academic_checkout_draft_id: note(academicCheckoutDraftId),
       },
     });
   } catch (error) {
@@ -422,6 +503,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
       razorpayOrderId: razorpayOrder.id,
       enrollmentId,
       academicProjectId,
+      academicCheckoutDraftId,
       amount,
       subtotal: item.amount,
       discountPaise: discount,
@@ -468,6 +550,15 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
         }
       );
     }
+
+    if (academicCheckoutDraftId) {
+      await attachOrderToAcademicCheckoutDraft({
+        draftId: academicCheckoutDraftId,
+        orderMongoId: order._id,
+        razorpayOrderId: razorpayOrder.id,
+        receipt,
+      });
+    }
   } catch (error) {
     console.error(`Failed to save order ${razorpayOrder.id}:`, error);
     await releaseReferralSlot(referral?.code);
@@ -488,6 +579,7 @@ export async function createOrder(input: CreateOrderInput, meta: VisitorMeta): P
     referral_code: referral?.code ?? null,
     enrollment_id: enrollmentId,
     academic_project_id: academicProjectId,
+    academic_checkout_draft_id: academicCheckoutDraftId,
     reused: false,
   };
 }
@@ -604,11 +696,41 @@ async function syncEnrollmentPaid(order: HydratedDocument<OrderDoc>): Promise<vo
   );
 }
 
+async function syncPaidOrderSideEffects(order: HydratedDocument<OrderDoc>): Promise<void> {
+  await syncEnrollmentPaid(order);
+
+  if (order.academicCheckoutDraftId) {
+    const academicProjectId = await fulfillAcademicCheckoutOnPaid({
+      draftId: String(order.academicCheckoutDraftId),
+      orderMongoId: order._id,
+      razorpayOrderId: order.razorpayOrderId,
+      receipt: order.receipt,
+      amountPaise: order.amount,
+      paidAt: order.paidAt ?? new Date(),
+    });
+    if (academicProjectId && String(order.academicProjectId ?? '') !== academicProjectId) {
+      await Order.updateOne({ _id: order._id }, { $set: { academicProjectId } });
+      order.academicProjectId = academicProjectId as unknown as typeof order.academicProjectId;
+    }
+  }
+
+  if (order.academicProjectId) {
+    await syncAcademicAdvancePaid({
+      academicProjectId: String(order.academicProjectId),
+      orderMongoId: order._id,
+      razorpayOrderId: order.razorpayOrderId,
+      receipt: order.receipt,
+      amountPaise: order.amount,
+      paidAt: order.paidAt ?? new Date(),
+    });
+  }
+}
+
 async function markOrderPaid(params: {
   orderId: string;
   paymentId: string;
   signature?: string;
-  verifiedBy: 'checkout' | 'webhook';
+  verifiedBy: 'checkout' | 'webhook' | 'reconcile';
 }): Promise<HydratedDocument<OrderDoc> | null> {
   if (!isDatabaseReady()) {
     console.warn(`Database not connected — payment ${params.paymentId} for ${params.orderId} was not recorded.`);
@@ -622,6 +744,7 @@ async function markOrderPaid(params: {
         `Duplicate payment ignored for order ${params.orderId}: existing ${alreadyPaid.razorpayPaymentId}, new ${params.paymentId}`
       );
     }
+    await syncPaidOrderSideEffects(alreadyPaid);
     return alreadyPaid;
   }
 
@@ -647,23 +770,160 @@ async function markOrderPaid(params: {
     return null;
   }
 
-  await syncEnrollmentPaid(updated);
-  if (updated.academicProjectId) {
-    await syncAcademicAdvancePaid({
-      academicProjectId: String(updated.academicProjectId),
-      orderMongoId: updated._id,
-      razorpayOrderId: updated.razorpayOrderId,
-      receipt: updated.receipt,
-      amountPaise: updated.amount,
-      paidAt: updated.paidAt ?? new Date(),
-    });
-  }
+  await syncPaidOrderSideEffects(updated);
 
   void sendPaymentEmails(params.orderId).catch((error) =>
     console.error(`Payment email error for order ${params.orderId}:`, error)
   );
 
   return updated;
+}
+
+function isCapturedPayment(payment: { status?: string; captured?: boolean | number } | null | undefined): boolean {
+  if (!payment) return false;
+  return payment.status === 'captured' || payment.captured === true || payment.captured === 1;
+}
+
+async function findCapturedPaymentForOrder(orderId: string) {
+  const payments = await getRazorpay().orders.fetchPayments(orderId);
+  return payments.items.find((payment) => isCapturedPayment(payment)) ?? null;
+}
+
+/**
+ * If Razorpay already captured the order, mark our records paid.
+ * Covers missed browser verify and webhook signature failures.
+ */
+export async function reconcileRazorpayOrder(orderId: string): Promise<HydratedDocument<OrderDoc> | null> {
+  if (!orderId || !isDatabaseReady()) return null;
+
+  const existing = await Order.findOne({ razorpayOrderId: orderId });
+  if (existing?.status === 'paid') {
+    await syncPaidOrderSideEffects(existing);
+    return existing;
+  }
+
+  try {
+    const captured = await findCapturedPaymentForOrder(orderId);
+    if (!captured?.id) return existing;
+    return markOrderPaid({
+      orderId,
+      paymentId: captured.id,
+      verifiedBy: 'reconcile',
+    });
+  } catch (error) {
+    console.error(`Razorpay reconcile failed for ${orderId}:`, error);
+    return existing;
+  }
+}
+
+let lastCollegeReconcileAt = 0;
+
+/** Pull recently captured Razorpay advances into admin / academic records. */
+export async function reconcileRecentCollegePayments(): Promise<void> {
+  if (!isDatabaseReady()) return;
+  if (Date.now() - lastCollegeReconcileAt < 20_000) return;
+  lastCollegeReconcileAt = Date.now();
+
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const unpaidOrders = await Order.find({
+    status: { $ne: 'paid' },
+    purpose: 'college-advance',
+    createdAt: { $gte: cutoff },
+    $or: [{ academicProjectId: { $ne: null } }, { academicCheckoutDraftId: { $ne: null } }],
+  })
+    .select('razorpayOrderId')
+    .sort({ createdAt: -1 })
+    .limit(40)
+    .lean();
+
+  const orderIds = new Set(unpaidOrders.map((order) => order.razorpayOrderId).filter(Boolean));
+
+  const unpaidProjects = await AcademicProject.find({
+    status: 'awaiting_advance',
+    razorpayOrderId: { $nin: [null, ''] },
+    createdAt: { $gte: cutoff },
+  })
+    .select('razorpayOrderId')
+    .sort({ createdAt: -1 })
+    .limit(40)
+    .lean();
+
+  for (const project of unpaidProjects) {
+    if (project.razorpayOrderId) orderIds.add(project.razorpayOrderId);
+  }
+
+  const unpaidDrafts = await AcademicCheckoutDraft.find({
+    status: { $ne: 'paid' },
+    razorpayOrderId: { $nin: [null, ''] },
+    createdAt: { $gte: cutoff },
+  })
+    .select('razorpayOrderId')
+    .sort({ createdAt: -1 })
+    .limit(40)
+    .lean();
+
+  for (const draft of unpaidDrafts) {
+    if (draft.razorpayOrderId) orderIds.add(draft.razorpayOrderId);
+  }
+
+  try {
+    const from = Math.floor((Date.now() - 48 * 60 * 60 * 1000) / 1000);
+    const recent = await getRazorpay().payments.all({ from, count: 100 });
+    for (const payment of recent.items ?? []) {
+      if (!isCapturedPayment(payment) || !payment.order_id) continue;
+      const known = await Order.exists({ razorpayOrderId: payment.order_id });
+      if (known) orderIds.add(payment.order_id);
+    }
+  } catch (error) {
+    console.error('Could not list recent Razorpay payments for reconcile:', error);
+  }
+
+  for (const orderId of orderIds) {
+    await reconcileRazorpayOrder(orderId);
+  }
+}
+
+export async function reconcileCheckoutPayment(input: ReconcilePaymentInput): Promise<{
+  order_id: string;
+  payment_id: string | null;
+  receipt: string | null;
+  invoice_token: string | null;
+  paid: boolean;
+  academic_project_id: string | null;
+}> {
+  if (input.academicCheckoutDraftId) {
+    await getAcademicCheckoutDraft(input.academicCheckoutDraftId, input.checkoutKey);
+  } else if (input.academicProjectId) {
+    await getAcademicProjectForCheckout(input.academicProjectId, input.checkoutKey);
+  }
+
+  const order = await reconcileRazorpayOrder(input.razorpay_order_id);
+  if (!order || order.status !== 'paid') {
+    return {
+      order_id: input.razorpay_order_id,
+      payment_id: order?.razorpayPaymentId ?? null,
+      receipt: order?.receipt ?? null,
+      invoice_token: null,
+      paid: false,
+      academic_project_id: order?.academicProjectId ? String(order.academicProjectId) : null,
+    };
+  }
+
+  if (input.academicCheckoutDraftId && String(order.academicCheckoutDraftId ?? '') !== input.academicCheckoutDraftId) {
+    throw new HttpError(404, 'Checkout session not found.');
+  }
+  if (input.academicProjectId && String(order.academicProjectId ?? '') !== input.academicProjectId) {
+    throw new HttpError(404, 'Academic project not found.');
+  }
+
+  return {
+    order_id: order.razorpayOrderId,
+    payment_id: order.razorpayPaymentId ?? null,
+    receipt: order.receipt,
+    invoice_token: createInvoiceDownloadToken(order.razorpayOrderId),
+    paid: true,
+    academic_project_id: order.academicProjectId ? String(order.academicProjectId) : null,
+  };
 }
 
 export async function verifyPayment(input: VerifyPaymentInput): Promise<{
@@ -682,18 +942,29 @@ export async function verifyPayment(input: VerifyPaymentInput): Promise<{
     );
   }
 
-  const order = await markOrderPaid({
+  let order = await markOrderPaid({
     orderId: razorpay_order_id,
     paymentId: razorpay_payment_id,
     signature: razorpay_signature,
     verifiedBy: 'checkout',
   });
 
+  if (!order || order.status !== 'paid') {
+    order = await reconcileRazorpayOrder(razorpay_order_id);
+  }
+
+  if (!order || order.status !== 'paid') {
+    throw new HttpError(
+      502,
+      'Payment was received by Razorpay but could not be recorded yet. Please wait a moment and refresh, or contact us with your payment ID.'
+    );
+  }
+
   return {
     order_id: razorpay_order_id,
     payment_id: razorpay_payment_id,
-    receipt: order?.receipt ?? null,
-    invoice_token: order ? createInvoiceDownloadToken(razorpay_order_id) : null,
+    receipt: order.receipt ?? null,
+    invoice_token: createInvoiceDownloadToken(razorpay_order_id),
   };
 }
 
@@ -728,6 +999,8 @@ export async function getOrderStatus(orderId: string) {
   if (!isDatabaseReady()) {
     throw new HttpError(503, 'Order lookup is temporarily unavailable.');
   }
+
+  await reconcileRazorpayOrder(orderId);
 
   const order = await Order.findOne({ razorpayOrderId: orderId }).lean();
   if (!order) {
@@ -792,11 +1065,26 @@ type RazorpayWebhookEvent = {
         error_step?: string;
       };
     };
+    order?: {
+      entity?: {
+        id?: string;
+      };
+    };
   };
 };
 
+export function webhookSecretLooksInvalid(secret: string | undefined): boolean {
+  return Boolean(secret && /^https?:\/\//i.test(secret.trim()));
+}
+
 export async function handleRazorpayWebhook(rawBody: Buffer, signature: string | undefined): Promise<void> {
   if (!env.razorpayWebhookSecret) {
+    throw new HttpError(503, 'Webhook secret is not configured.');
+  }
+  if (webhookSecretLooksInvalid(env.razorpayWebhookSecret)) {
+    console.error(
+      'RAZORPAY_WEBHOOK_SECRET looks like a URL. Set the signing secret from Razorpay Dashboard → Settings → Webhooks.'
+    );
     throw new HttpError(503, 'Webhook secret is not configured.');
   }
 
@@ -813,23 +1101,36 @@ export async function handleRazorpayWebhook(rawBody: Buffer, signature: string |
   }
 
   const payment = event.payload?.payment?.entity;
-  if (!payment?.id || !payment.order_id) return;
+  const orderId = payment?.order_id || event.payload?.order?.entity?.id;
+  if (!orderId) return;
 
   switch (event.event) {
     case 'payment.captured':
-    case 'order.paid':
-      await markOrderPaid({ orderId: payment.order_id, paymentId: payment.id, verifiedBy: 'webhook' });
+    case 'order.paid': {
+      let paymentId = payment?.id;
+      if (!paymentId) {
+        const captured = await findCapturedPaymentForOrder(orderId).catch(() => null);
+        paymentId = captured?.id;
+      }
+      if (paymentId) {
+        await markOrderPaid({ orderId, paymentId, verifiedBy: 'webhook' });
+      } else {
+        await reconcileRazorpayOrder(orderId);
+      }
       break;
+    }
     case 'payment.failed':
-      await recordPaymentFailure({
-        razorpay_order_id: payment.order_id,
-        razorpay_payment_id: payment.id,
-        code: payment.error_code,
-        description: payment.error_description,
-        reason: payment.error_reason,
-        source: payment.error_source,
-        step: payment.error_step,
-      });
+      if (payment?.id) {
+        await recordPaymentFailure({
+          razorpay_order_id: orderId,
+          razorpay_payment_id: payment.id,
+          code: payment.error_code,
+          description: payment.error_description,
+          reason: payment.error_reason,
+          source: payment.error_source,
+          step: payment.error_step,
+        });
+      }
       break;
     default:
       break;

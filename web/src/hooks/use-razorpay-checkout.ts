@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { ApiError } from '@/lib/api';
 import {
   createPaymentOrder,
+  reconcilePayment,
   reportPaymentFailure,
   verifyPayment,
   type CreateOrderRequest,
@@ -71,6 +72,51 @@ export function useRazorpayCheckout() {
     let lastFailure: string | null = null;
     let settled = false;
 
+    const applyPaidResult = (paid: {
+      orderId: string;
+      paymentId: string;
+      receipt: string;
+      invoiceToken: string | null;
+    }) => {
+      setResult({
+        orderId: paid.orderId,
+        paymentId: paid.paymentId,
+        amount: order.amount,
+        currency: order.currency,
+        receipt: paid.receipt,
+        subtotal: order.subtotal,
+        discount: order.discount,
+        referralCode: order.referral_code,
+        invoiceToken: paid.invoiceToken,
+      });
+      setStatus('success');
+    };
+
+    const tryReconcile = async () => {
+      if (!request.checkoutKey || (!request.academicCheckoutDraftId && !request.academicProjectId)) {
+        return false;
+      }
+      try {
+        const recovered = await reconcilePayment({
+          razorpay_order_id: order.order_id,
+          checkoutKey: request.checkoutKey,
+          ...(request.academicCheckoutDraftId
+            ? { academicCheckoutDraftId: request.academicCheckoutDraftId }
+            : { academicProjectId: request.academicProjectId }),
+        });
+        if (!recovered.paid || !recovered.payment_id) return false;
+        applyPaidResult({
+          orderId: recovered.order_id,
+          paymentId: recovered.payment_id,
+          receipt: recovered.receipt ?? order.receipt,
+          invoiceToken: recovered.invoice_token,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     const instance = new window.Razorpay({
       key: RAZORPAY_KEY_ID || order.key_id,
       amount: order.amount,
@@ -92,12 +138,16 @@ export function useRazorpayCheckout() {
         ondismiss: () => {
           if (settled) return;
           settled = true;
-          if (lastFailure) {
-            setStatus('failed');
-            setError(lastFailure);
-          } else {
-            setStatus('cancelled');
-          }
+          void (async () => {
+            setStatus('verifying');
+            if (await tryReconcile()) return;
+            if (lastFailure) {
+              setStatus('failed');
+              setError(lastFailure);
+            } else {
+              setStatus('cancelled');
+            }
+          })();
         },
       },
       handler: async (response) => {
@@ -105,19 +155,14 @@ export function useRazorpayCheckout() {
         setStatus('verifying');
         try {
           const verified = await verifyPayment(response);
-          setResult({
+          applyPaidResult({
             orderId: verified.order_id,
             paymentId: verified.payment_id,
-            amount: order.amount,
-            currency: order.currency,
             receipt: verified.receipt ?? order.receipt,
-            subtotal: order.subtotal,
-            discount: order.discount,
-            referralCode: order.referral_code,
             invoiceToken: verified.invoice_token,
           });
-          setStatus('success');
         } catch (err) {
+          if (await tryReconcile()) return;
           setStatus('failed');
           setError(
             `${errorMessage(err, 'We could not verify your payment.')} Payment ID: ${response.razorpay_payment_id}`

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,9 +12,16 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { formatINR } from '@/components/student-projects/data';
 import { ApiError } from '@/lib/api';
-import { fetchAdminDashboard, type AdminEnrollment, type AdminStats } from '@/lib/admin-api';
+import {
+  bulkDeleteAdminEnrollments,
+  deleteAdminEnrollment,
+  fetchAdminDashboard,
+  type AdminEnrollment,
+  type AdminStats,
+} from '@/lib/admin-api';
 import { ADMIN_PATH } from '@/lib/features';
 import {
   AdminPageHeader,
@@ -22,6 +29,13 @@ import {
   Avatar,
   StatusBadge,
 } from '@/pages/admin/admin-ui';
+import {
+  AdminBulkDeleteBar,
+  AdminDeleteConfirm,
+  AdminRowDeleteButton,
+  AdminSelectCheckbox,
+  useAdminSelection,
+} from '@/pages/admin/admin-delete-ui';
 import { formatWhen } from '@/pages/admin/admin-utils';
 
 type KpiCard = {
@@ -76,27 +90,26 @@ const AdminDashboard = () => {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchAdminDashboard();
+      setStats(normalizeStats(data.stats));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load dashboard.');
+      setStats(emptyStats());
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void fetchAdminDashboard()
-      .then((data) => {
-        if (cancelled) return;
-        setStats(normalizeStats(data.stats));
-        setError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof ApiError ? err.message : 'Could not load dashboard.');
-        setStats(emptyStats());
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void load();
+  }, [load]);
 
   const kpi = useMemo<KpiCard[]>(() => {
     const s = stats ?? emptyStats();
@@ -166,6 +179,32 @@ const AdminDashboard = () => {
 
   const funnelMax = Math.max(...funnel.map((item) => item.value), 1);
   const recent = stats?.recent ?? [];
+  const visibleIds = useMemo(() => recent.map((item) => item.enrollment_id), [recent]);
+  const selection = useAdminSelection(visibleIds);
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteIds || pendingDeleteIds.length === 0) return;
+    setDeleting(true);
+    try {
+      if (pendingDeleteIds.length === 1) {
+        await deleteAdminEnrollment(pendingDeleteIds[0]);
+      } else {
+        await bulkDeleteAdminEnrollments(pendingDeleteIds);
+      }
+      toast.success(
+        pendingDeleteIds.length === 1
+          ? 'Student record deleted'
+          : `${pendingDeleteIds.length} student records deleted`
+      );
+      selection.clear();
+      setPendingDeleteIds(null);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'Could not delete student records.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -266,32 +305,63 @@ const AdminDashboard = () => {
             </Link>
           </div>
           <div className="mt-5 space-y-3">
+            <AdminBulkDeleteBar
+              count={selection.selected.length}
+              noun="student"
+              disabled={deleting}
+              onDelete={() => setPendingDeleteIds(selection.selected)}
+              onClear={selection.clear}
+            />
             {recent.length === 0 ? (
               <p className="rounded-2xl bg-emerald-50/70 px-4 py-8 text-center text-sm text-emerald-900/50">
                 No enrollments yet.
               </p>
             ) : (
               recent.map((item) => (
-                <Link
+                <div
                   key={item.enrollment_id}
-                  to={`${ADMIN_PATH}/students?open=${encodeURIComponent(item.enrollment_id)}`}
                   className="flex items-center gap-3 rounded-2xl border border-transparent px-2 py-2 transition hover:border-emerald-900/10 hover:bg-emerald-50/70"
                 >
-                  <Avatar name={item.student.name} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-emerald-950">{item.student.name}</p>
-                    <p className="truncate text-xs text-emerald-900/50">{item.project.name}</p>
-                  </div>
-                  <div className="text-right">
-                    <StatusBadge status={item.status} />
-                    <p className="mt-1 text-[11px] text-emerald-900/40">{formatWhen(item.created_at)}</p>
-                  </div>
-                </Link>
+                  <AdminSelectCheckbox
+                    checked={selection.selectedSet.has(item.enrollment_id)}
+                    onCheckedChange={() => selection.toggle(item.enrollment_id)}
+                    label={`Select ${item.student.name}`}
+                  />
+                  <Link
+                    to={`${ADMIN_PATH}/students?open=${encodeURIComponent(item.enrollment_id)}`}
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
+                    <Avatar name={item.student.name} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-emerald-950">{item.student.name}</p>
+                      <p className="truncate text-xs text-emerald-900/50">{item.project.name}</p>
+                    </div>
+                    <div className="text-right">
+                      <StatusBadge status={item.status} />
+                      <p className="mt-1 text-[11px] text-emerald-900/40">{formatWhen(item.created_at)}</p>
+                    </div>
+                  </Link>
+                  <AdminRowDeleteButton
+                    disabled={deleting}
+                    onClick={() => setPendingDeleteIds([item.enrollment_id])}
+                  />
+                </div>
               ))
             )}
           </div>
         </AdminPanel>
       </div>
+
+      <AdminDeleteConfirm
+        open={pendingDeleteIds != null}
+        count={pendingDeleteIds?.length ?? 0}
+        noun="student"
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setPendingDeleteIds(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 };

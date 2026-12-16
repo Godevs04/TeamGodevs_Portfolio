@@ -4,6 +4,7 @@ import {
   getInvoicePdfForOrder,
   getOrderStatus,
   handleRazorpayWebhook,
+  reconcileCheckoutPayment,
   recordPaymentFailure,
   validateReferral,
   verifyPayment,
@@ -13,6 +14,7 @@ import { verifyInvoiceDownloadToken } from '../utils/signed-token.js';
 import {
   createOrderSchema,
   paymentFailureSchema,
+  reconcilePaymentSchema,
   validateReferralSchema,
   verifyPaymentSchema,
 } from '../validators/payment.schema.js';
@@ -33,6 +35,12 @@ export async function verifyPaymentHandler(req: Request, res: Response) {
   const input = verifyPaymentSchema.parse(req.body);
   const result = await verifyPayment(input);
   res.status(200).json({ ok: true, verified: true, ...result });
+}
+
+export async function reconcilePaymentHandler(req: Request, res: Response) {
+  const input = reconcilePaymentSchema.parse(req.body);
+  const result = await reconcileCheckoutPayment(input);
+  res.status(200).json({ ok: true, ...result });
 }
 
 export async function paymentFailedHandler(req: Request, res: Response) {
